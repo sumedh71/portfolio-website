@@ -12,9 +12,23 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3" result="t"></feTurbulence><feDisplacementMap in="SourceGraphic" in2="t" scale="2"></feDisplacementMap></filter></svg>
 <div class="wrap">
+<header>
+<nav aria-label="Main">
+<a href="#about" data-page="about" aria-current="page">About me</a>
+<a href="#experience" data-page="experience">Experience</a>
+<a href="#projects" data-page="projects">Projects</a>
+<a href="#writing" data-page="writing">Writing</a>
+<a href="#" title="Opens the resume PDF">Resume</a>
+<a href="#contact" data-page="contact">Contact</a>
+</nav>
+<button type="button" id="roll" class="rollbtn" aria-pressed="false">Crumple the paper</button>
+</header>
+
 
 </div>
 
 
+<script src="js/router.js"></script>
+<script src="js/crumple.js"></script>
 </body>
 </html>
