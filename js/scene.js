@@ -8,16 +8,23 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const INFO = {
   tent: ['The tent', 'A two-person A-frame tent with a rain fly, pitched just behind the chairs, with a lantern on inside.'],
   battery: ['Power station', 'A small battery backup. Every cable in camp runs back to it: record player, monitor, sports board and mini-fridge.'],
-  shelf: ['Bookshelf', 'Two shelves of what I am reading right now. These spines are placeholders until the list is in.'],
+  shelf: ['Bookshelf', 'Two shelves of what I am reading right now, set out face-out like a display shelf.'],
+  ddia: ['Designing Data-Intensive Applications, Martin Kleppmann', 'O\u2019Reilly, 2017. Standing face-out on the top shelf.'],
+  agents: ['Building Applications with AI Agents, Michael Albada', 'O\u2019Reilly, 2025. Leaning on the top shelf.'],
+  meridian: ['Blood Meridian, Cormac McCarthy', 'Vintage International paperback. Bottom shelf.'],
+  bell: ['For Whom the Bell Tolls, Ernest Hemingway', 'Scribner paperback. Bottom shelf.'],
+  eden: ['East of Eden, John Steinbeck', 'Penguin paperback. Bottom shelf, tipped back at the front.'],
   player: ['Record player', 'Sits on top of the bookshelf, running off the power station.'],
-  views: ['Views, Drake', 'One of the favourite records, leaning by the turntable.'],
+  alfredo: ['Alfredo, Freddie Gibbs & The Alchemist', 'One of the favourite records, leaning by the turntable.'],
   bbb: ['beerbongs & bentleys, Post Malone', 'One of the favourite records, leaning by the turntable.'],
+  boniver: ['Bon Iver, Bon Iver', 'One of the favourite records, propped against the record crate.'],
+  zachbryan: ['Zach Bryan, Zach Bryan', 'One of the favourite records, propped against the record crate.'],
   fire: ['The campfire', 'The middle of camp, with a stack of split wood and four chairs pulled in close.'],
   chair: ['Camp chairs', 'Four folding chairs lined up behind the fire, facing the sunset.'],
   monitor: ['Small monitor', 'Sits behind the poster cards for movie nights.'],
-  godfather: ['The Godfather (1972)', 'Favourite film.'],
-  cargo: ['Cargo (2017)', 'Favourite film.'],
-  ib: ['Inglourious Basterds (2009)', 'Favourite film.'],
+  nocountry: ['No Country for Old Men (2007)', 'Favourite film.'],
+  twbb: ['There Will Be Blood (2007)', 'Favourite film.'],
+  django: ['Django Unchained (2012)', 'Favourite film.'],
   board: ['Sports analytics board', 'NFL win probability and EPA per play, F1 lap deltas and constructors points. Sample data for now.'],
   fridge: ['Mini-fridge', 'Next to the chairs, plugged into the power station.'],
   cooler: ['Cooler', 'By the chairs, with ice and backups.'],
@@ -61,6 +68,11 @@ async function pbr(key){
 const timeout = ms => new Promise(r => setTimeout(() => r(null), ms));
 const PH = await Promise.race([Promise.all(['ground', 'wood', 'fabric', 'rock', 'bark'].map(pbr)).then(([ground, wood, fabric, rock, bark]) => ({ ground, wood, fabric, rock, bark })), timeout(20000)]).catch(() => null);
 const ENV = await Promise.race([new HDRLoader().loadAsync(ASSET + 'evening_field_1k.hdr'), timeout(20000)]).catch(() => null);
+// real artwork: album covers, theatrical posters, book covers (assets/scene/covers, sources in CREDITS.md)
+const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_zachbryan', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden'];
+const COV = await Promise.race([Promise.all(COVER_KEYS.map(k => new T.TextureLoader().loadAsync(`${ASSET}covers/${k}.webp`).then(t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return [k, t]; }))).then(Object.fromEntries), timeout(20000)]).catch(() => null);
+// printed artwork is lit like everything else (MeshStandardMaterial), never self-lit
+const art = (k, r = .5) => new T.MeshStandardMaterial({ map: COV && COV[k] ? COV[k] : null, color: COV && COV[k] ? 0xffffff : 0x8a7e6c, roughness: r });
 stage.prepend(renderer.domElement);
 
 const scene = new T.Scene();
@@ -252,9 +264,11 @@ function addWind(mat, amp){ mat.onBeforeCompile = sh => { sh.uniforms.uWind = WI
   mat.customProgramCacheKey = () => 'wind' + amp; }
 addWind(grassM, .9);
 const dm = new T.Object3D(), tint = new T.Color();
+// no grass growing through furniture: the bookshelf, the record crate and the antiques shelf (their final, relocated spots)
+const CLEAR = [[2.85, .1, .85], [3.55, 1.45, .6], [3.95, .55, .75]];
 [[clump(8, .1, .2, .013, .12, 0), 4600, 1], [clump(6, .2, .34, .012, .25, 3), 1250, .9], [clump(7, .12, .26, .011, .7, 1), 1400, .8]].forEach(([cg, N, dz]) => {
   const im = new T.InstancedMesh(cg, grassM, N); let n = 0;
-  for (let i = 0; i < N*1.6 && n < N; i++){ const x = (rnd()-.5)*34, z = -13 + rnd()*19; if (Math.hypot(x, z - 1.0) < 3.0) continue;
+  for (let i = 0; i < N*1.6 && n < N; i++){ const x = (rnd()-.5)*34, z = -13 + rnd()*19; if (Math.hypot(x, z - 1.0) < 3.0 || CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
     const dens = fbm(x*.3 + 9, z*.3 + 9, 1e6, 2, 33); if (dens < .36 + (1 - dz)*.1) continue;
     dm.position.set(x, groundY(x, z), z); dm.rotation.set((rnd()-.5)*.15, rnd()*6.28, (rnd()-.5)*.15); const s = .6 + rnd()*.9; dm.scale.set(s, s*(.75 + dens*.7), s); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix);
     const k = .78 + rnd()*.45, w = fbm(x*.15 + 3, z*.15, 1e6, 2, 34); tint.setRGB(k*(1 + w*.3), k*(1 + w*.12), k*(.9 + rnd()*.15)); im.setColorAt(n, tint); n++; }
@@ -443,20 +457,36 @@ rbox(.05, 1, .42, .008, wood, -.66, .5, 0, shelf); rbox(.05, 1, .42, .008, wood,
 rbox(1.39, .05, .44, .008, wood, 0, 1.0, 0, shelf); rbox(1.27, .04, .4, .006, wood, 0, .52, 0, shelf); rbox(1.27, .06, .4, .006, wood, 0, .06, 0, shelf);
 box(1.32, .95, .015, woodD, 0, .52, -.2, shelf);
 rbox(1.27, .05, .02, .006, woodD, 0, .012, .19, shelf);
-const bookCols = [0x8c2f24,0xd2b067,0x2f5d60,0xe6dcc3,0x6d4c8f,0xb8692a,0x2c4a6e,0x4f6b3b,0xa23b45,0xcfc29a,0x34403a,0xc28a3e];
-const spines = [0,1,2,3,4,5].map(k => tex(64, 256, (g, w, h) => { g.fillStyle = '#d8d8d8'; g.fillRect(0,0,w,h); const im = g.getImageData(0,0,w,h); for (let i = 0; i < im.data.length; i += 4){ const v = 200 + (hash(i, k, 71)*30|0); im.data[i] = im.data[i+1] = im.data[i+2] = v; } g.putImageData(im,0,0);
-  g.fillStyle = k % 2 ? '#ffffff' : '#7a7a7a'; const bands = [[14,6],[26,3],[h-30,3],[h-20,6]]; bands.forEach(([y, t]) => g.fillRect(0, y, w, t));
-  g.fillStyle = k % 3 ? '#ffffff' : '#555555'; for (let j = 0; j < 9; j++){ const bw = 6 + hash(j, k, 72)*14; g.fillRect(w/2 - 4, 60 + j*16, 8, bw*.6); }
-  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h); }));
-const pagesTex = tex(64, 64, (g, w, h) => { g.fillStyle = '#efe6cf'; g.fillRect(0,0,w,h); g.fillStyle = 'rgba(120,100,70,.35)'; for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 1); });
-const pagesM = new T.MeshStandardMaterial({ map: pagesTex, roughness: .9 });
-const coverMs = {}; const coverM = c => coverMs[c] || (coverMs[c] = PM(c, 'paper', { r: .7 }));
-const spineMs = {}; const spineM = (c, k) => spineMs[c + ':' + k] || (spineMs[c + ':' + k] = new T.MeshStandardMaterial({ color: new T.Color(c).multiplyScalar(1.25), map: spines[k], roughness: .62 }));
-[[.09,.5],[.54,.975]].forEach(([y0, y1]) => { let x = -.6; while (x < .52){ const w = .028 + rnd()*.045, h = (y1-y0)*(.66 + rnd()*.26), d = .24 + rnd()*.08, c = bookCols[Math.floor(rnd()*bookCols.length)];
-  const b = box(w, h, d, [coverM(c), coverM(c), pagesM, pagesM, spineM(c, Math.floor(rnd()*6)), coverM(c)], x + w/2, y0 + h/2, .02 + (.32 - d)/2 - .02, shelf);
-  x += w + .004; if (rnd() < .08 && x < .4){ b.rotation.z = -.2; b.position.x += .03; b.position.y -= .005; x += .06; } } });
-// a short stack lying flat on the lower shelf end
-for (let i = 0; i < 3; i++) box(.2 - i*.012, .03, .15 - i*.01, [coverM(bookCols[i*4]), coverM(bookCols[i*4]), coverM(bookCols[i*4]), coverM(bookCols[i*4]), pagesM, coverM(bookCols[i*4])], .5, .105 + i*.03, .05, shelf).rotation.y = (i - 1)*.12;
+// Five real books, shown face-out like a display shelf (no spine photos exist, so spines and page edges are plain:
+// the spine in the cover's main colour, the pages off-white, no invented text). Sizes are the editions' trim sizes;
+// thickness comes from page count (pages / paper PPI, plus covers).
+const pagesM = new T.MeshStandardMaterial({ color: 0xece5d3, roughness: .92 });
+const BOOK = {   // width, height, thickness (m), cover's main colour
+  ddia:     [.1778, .2334, .0318, 0xffffff],   // O'Reilly 2017, 7 x 9.19 in, 624 pp
+  agents:   [.1778, .2334, .0183, 0xffffff],   // O'Reilly 2025, 7 x 9.19 in, 352 pp
+  meridian: [.1321, .2032, .0203, 0x261e20],   // Vintage International, 5.2 x 8 in, 368 pp
+  bell:     [.1397, .2134, .0279, 0x0c160b],   // Scribner, 5.5 x 8.4 in, about 480 pp
+  eden:     [.1372, .2134, .0330, 0xffffff]    // Penguin, 5.4 x 8.4 in, 601 pp
+};
+const SH = { x: -3.5, z: -1.0 }, BACK = -.1925;   // shelf origin; front face of its back panel (shelf-local z)
+// a book stands on its bottom-back edge (x, y0, zp, shelf-local) and leans back by `lean` degrees; front cover faces +z
+function book(id, x, y0, zp, lean, ry = 0){
+  const [w, h, d, main] = BOOK[id], g = group(id, SH.x + x, y0, SH.z + zp); g.rotation.y = ry;
+  const tilt = new T.Group(); tilt.rotation.x = -lean*Math.PI/180; g.add(tilt);
+  const spine = new T.MeshStandardMaterial({ color: main, roughness: .55 });
+  // BoxGeometry faces: +x fore-edge, -x spine, +y top, -y bottom, +z front cover, -z back cover
+  box(w, h, d, [pagesM, spine, pagesM, pagesM, art('book_' + id, .42), spine], 0, h/2, d/2, tilt);
+  return g; }
+const leanBack = (h, deg) => h*Math.sin(deg*Math.PI/180);   // how far the top moves back
+// top shelf (on the board at y .54): DDIA standing against the back, the AI Agents book leaning at 20 degrees
+book('ddia', -.27, .54, BACK + leanBack(.2334, 3), 3);
+book('agents', .15, .54, BACK + leanBack(.2334, 20), 20);
+// bottom shelf (on the board at y .09): three face-out, overlapping, the front one tipped back against the middle one
+book('meridian', -.25, .09, BACK + leanBack(.2032, 3), 3);
+const bellZ = BACK + leanBack(.2032, 3) + .0203 + .002;
+book('bell', -.13, .09, bellZ, 3);
+const bellFrontTop = bellZ - leanBack(.2134, 3) + .0279;
+book('eden', -.02, .09, bellFrontTop + leanBack(.2134, 12) + .001, 12, -.06);
 blob(-3.5, -1.0, 1.6, .7);
 
 const player = group('player', -3.72, 1.025, -1.02);
@@ -481,9 +511,20 @@ cyl(.012, .012, .01, M(0x888888, .3, .8), -.2, .09, .16, player, 14); cyl(.012, 
 // dust cover, propped open
 const lid = new T.Group(); lid.position.set(0, .088, -.19); lid.rotation.x = -1.2; player.add(lid);
 mesh(rboxG(.5, .012, .38, .004), new T.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .16, roughness: .05, metalness: .1, depthWrite: false }), 0, 0, .19, lid).castShadow = false;
-function sleeve(id, x, rotY, rotX, draw){ const g = group(id, x, 1.03, -1.14); const t = tex(512, 512, draw); const edge = PM(0x2a2a2a, 'paper', { r: .8 }); const m = [edge, edge, edge, edge, new T.MeshStandardMaterial({ map: t, roughness: .55 }), PM(0x1d1d1d, 'paper')]; const s = rbox(.31, .31, .006, .002, m, 0, .155, 0, g); s.geometry = new T.BoxGeometry(.31, .31, .006); g.rotation.set(rotX, rotY, 0); return g; }
-sleeve('views', -3.28, -.08, -.16, (g, w, h) => { const gr = g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#c5cbd0'); gr.addColorStop(1,'#7f878d'); g.fillStyle = gr; g.fillRect(0,0,w,h); g.fillStyle = '#3b4146'; g.fillRect(250,120,14,300); g.beginPath(); g.ellipse(257,190,34,16,0,0,7); g.fill(); g.fillRect(170,420,180,92); g.fillStyle = '#20252a'; g.font = '600 46px Besley'; g.textAlign = 'center'; g.fillText('VIEWS', 256, 80); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.beginPath(); g.arc(256, 256, 236, -.6, .5); g.stroke(); });
-sleeve('bbb', -3.0, .06, -.2, (g, w, h) => { g.fillStyle = '#efe0a2'; g.fillRect(0,0,w,h); g.fillStyle = '#3a2a1a'; g.textAlign = 'center'; g.font = 'italic 600 58px Besley'; g.fillText('beerbongs', 256, 230); g.fillText('& bentleys', 256, 300); g.fillStyle = '#b7323a'; g.fillRect(150, 340, 212, 6); g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 3; g.beginPath(); g.arc(256, 256, 236, 2.4, 3.6); g.stroke(); });
+// a 12-inch LP sleeve (0.314 m square, card about 3 mm), real cover art on the front
+function sleeve(id, x, y, z, rotY, rotX){ const g = group(id, x, y, z); const edge = PM(0x2a2a2a, 'paper', { r: .8 }); const m = [edge, edge, edge, edge, art('album_' + id, .55), PM(0x1d1d1d, 'paper')]; box(.314, .314, .006, m, 0, .157, 0, g); g.rotation.set(rotX, rotY, 0); return g; }
+sleeve('alfredo', -3.28, 1.03, -1.14, -.08, -.16);
+sleeve('bbb', -3.0, 1.03, -1.14, .06, -.2);
+// a wooden record crate on the ground beside the shelf, with two more records propped against it
+const CX = 1.16, CZ = .94;   // shelf-local; after the shelf is moved beside the chairs this is just right of the cooler
+{ const crate = new T.Group(); crate.position.set(SH.x + CX, 0, SH.z + CZ); scene.add(crate);
+  const slat = PM(0x8a5a30, 'wood', { r: .8, rp: [1, .5] });
+  [[0, .14, .17, .36, .28, .016], [0, .14, -.17, .36, .28, .016], [-.172, .14, 0, .016, .28, .34], [.172, .14, 0, .016, .28, .34], [0, .008, 0, .36, .016, .34]].forEach(([x, y, z, w, h, d]) => box(w, h, d, slat, x, y, z, crate));
+  for (let i = 0; i < 14; i++) box(.006, .3, .3, M(i % 3 ? 0x141414 : 0x2a1d14, .7), -.14 + i*.02, .17, -.005, crate);   // records filed inside
+  blob(SH.x + CX, SH.z + CZ, .55, .5); }
+// each leans back until it rests on the crate's top front edge (crate front at z +.678, rim at .288 m)
+sleeve('boniver', SH.x + CX - .11, 0, SH.z + CZ + .27, .08, -.3);
+sleeve('zachbryan', SH.x + CX + .16, 0, SH.z + CZ + .29, -.12, -.29);
 
 const S2 = scene.children.length;
 // ---------- WW2 antiques shelf, right beside the bookshelf ----------
@@ -580,7 +621,7 @@ function flameMat(sd, hot){ return new T.ShaderMaterial({ transparent: true, dep
       gl_FragColor = vec4(col * k * 1.5, k); }` }); }
 [[1.0, 1.25, 0, 0], [.9, 1.1, 1.05, .2], [.95, 1.2, 2.1, .1], [.55, .75, .5, .6], [.55, .7, 1.6, .6]].forEach(([w, h, ry, hot], i) => { const g = new T.PlaneGeometry(w, h); g.translate(0, h/2 + .02, 0); const f = new T.Mesh(g, flameMat(i*3.7, hot)); f.rotation.y = ry; f.renderOrder = 3; ring.add(f); flames.push(f); });
 const glowTex = tex(128, 128, (g) => { const r = g.createRadialGradient(64,64,0,64,64,64); r.addColorStop(0,'rgba(255,170,80,1)'); r.addColorStop(.35,'rgba(255,110,40,.45)'); r.addColorStop(1,'rgba(255,90,20,0)'); g.fillStyle = r; g.fillRect(0,0,128,128); });
-const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .7 })); glow.scale.set(3.2, 3.2, 1); glow.position.set(0, .6, 0); ring.add(glow);
+const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .7 })); glow.scale.set(3.2, 3.2, 1); glow.position.set(0, .6, 0); glow.raycast = () => {}; ring.add(glow);
 const FIRE_CD = 9;   // candela, inverse-square: about 2 lux on the chairs 1.9 m away, a warm glow on the tent 4 m away
 const fireL = new T.PointLight(0xff8a3a, FIRE_CD, 14, 2); fireL.position.set(0, .7, .6); scene.add(fireL);   // no shadow map: a point light's would redraw every caster six times a frame
 const sparkG = new T.BufferGeometry(), SP = 60, sp = new Float32Array(SP*3), sv = [];
@@ -589,7 +630,7 @@ sparkG.setAttribute('position', new T.BufferAttribute(sp, 3));
 const sparks = new T.Points(sparkG, new T.PointsMaterial({ color: 0xffb860, size: .03, transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false })); scene.add(sparks);
 // thin smoke drifting up and off with the breeze
 const smokeTex = tex(128, 128, g => { const im = g.createImageData(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++){ const r = Math.hypot(x - 64, y - 64)/64, n = fbm(x/26, y/26, 5, 5, 91), a = Math.pow(Math.max(0, 1 - r), 1.6) * Math.max(0, n*1.5 - .25); const i = (y*128+x)*4; im.data[i] = 205; im.data[i+1] = 196; im.data[i+2] = 190; im.data[i+3] = Math.min(255, a*230); } g.putImageData(im, 0, 0); });
-const SMK = 22, smoke = []; for (let i = 0; i < SMK; i++){ const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0x7d716a, fog: false })); s.userData.p = i/SMK; s.userData.r = hash(i, 5, 92); fire.add(s); smoke.push(s); }
+const SMK = 22, smoke = []; for (let i = 0; i < SMK; i++){ const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0, color: 0x7d716a, fog: false })); s.userData.p = i/SMK; s.userData.r = hash(i, 5, 92); s.raycast = () => {}; fire.add(s); smoke.push(s); }   // smoke never catches clicks meant for what is behind it
 // split firewood stacked by the ring, and a stump with a hatchet
 const endTex = tex(128, 128, (g) => { g.fillStyle = '#b08458'; g.fillRect(0,0,128,128); for (let r = 4; r < 70; r += 3 + rnd()*3){ g.strokeStyle = `rgba(90,56,28,${.25 + rnd()*.3})`; g.lineWidth = 1 + rnd(); g.beginPath(); g.arc(60 + rnd()*6, 66 + rnd()*6, r, 0, 7); g.stroke(); } g.strokeStyle = 'rgba(60,36,18,.6)'; g.beginPath(); g.moveTo(64, 64); g.lineTo(120, 40); g.stroke(); });
 const endM = new T.MeshStandardMaterial({ map: endTex, roughness: .9 }), splitM = PM(0xa27a4e, 'wood', { r: .9, rp: [.5, 2] });
@@ -655,13 +696,11 @@ box(.008, .004, .004, M(0x111111, .3, 0, { emissive: 0xffffff, emissiveIntensity
 rbox(.06, .14, .04, .01, monM, 0, .07, -.04, mon); mesh(new T.CylinderGeometry(.17, .18, .014, 32), monM, 0, .007, -.02, mon).scale.set(1, 1, .6);
 const tvL = new T.PointLight(0x6fb3d0, .5, 3, 2); tvL.position.set(tvx, 1.05, -.9); scene.add(tvL);
 rbox(1.7, .12, .34, .01, wood, tvx, .06, -.35); blob(tvx, -.35, 2, .6);
-function poster(id, x, rot, draw){ const g = group(id, x, .12, -.38); g.rotation.set(-.12, rot, 0); const t = tex(400, 600, draw); const e = PM(0xe8dcc0, 'paper');
-  box(.46, .69, .012, [e, e, e, e, new T.MeshStandardMaterial({ map: t, roughness: .5 }), e], 0, .345, 0, g); box(.48, .71, .006, M(0x1a120a, .6), 0, .345, -.008, g); }
-const ptitle = (g, t, y, size, col, font = '600') => { g.fillStyle = col; g.textAlign = 'center'; g.font = `${font} ${size}px Besley`; g.fillText(t, 200, y); };
-const grain = (g, w, h) => { for (let i = 0; i < 2200; i++){ g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,240,220'},.05)`; g.fillRect(rnd()*w, rnd()*h, 2, 2); } };
-poster('godfather', tvx - .54, .08, (g, w, h) => { g.fillStyle = '#0c0c0c'; g.fillRect(0,0,w,h); g.strokeStyle = '#4c6b38'; g.lineWidth = 6; g.beginPath(); g.moveTo(200,250); g.lineTo(200,400); g.stroke(); g.fillStyle = '#b0182a'; g.beginPath(); g.ellipse(200,235,30,36,0,0,7); g.fill(); g.fillStyle = '#7a0f1c'; g.beginPath(); g.ellipse(196,228,14,18,.5,0,7); g.fill(); ptitle(g,'THE',470,30,'#efe6d2'); ptitle(g,'GODFATHER',515,46,'#efe6d2'); grain(g, w, h); });
-poster('cargo', tvx, 0, (g, w, h) => { const r = g.createLinearGradient(0,0,0,h); r.addColorStop(0,'#f2b462'); r.addColorStop(.55,'#c86b33'); r.addColorStop(.56,'#7a4220'); r.addColorStop(1,'#4c2a16'); g.fillStyle = r; g.fillRect(0,0,w,h); g.fillStyle = '#fbe3a6'; g.beginPath(); g.arc(270,250,40,0,7); g.fill(); g.fillStyle = '#2d1a0e'; g.beginPath(); g.moveTo(180,334); g.lineTo(220,334); g.lineTo(340,600); g.lineTo(60,600); g.fill(); g.fillStyle = '#e8c27a'; [380,450,530].forEach((y,i) => g.fillRect(197 - i*2, y, 6 + i*2, 30 + i*8)); ptitle(g,'CARGO',110,64,'#2a160a'); grain(g, w, h); });
-poster('ib', tvx + .54, -.08, (g, w, h) => { g.fillStyle = '#6a1b1b'; g.fillRect(0,0,w,h); g.fillStyle = 'rgba(240,225,200,.12)'; for (let y = 40; y < 300; y += 36) g.fillRect(0, y, w, 16); g.fillStyle = '#2d2a1a'; g.fillRect(0, 360, w, 240); g.fillStyle = '#d9c99a'; g.beginPath(); g.moveTo(120,360); g.lineTo(170,300); g.lineTo(230,300); g.lineTo(280,360); g.fill(); ptitle(g,'INGLOURIOUS',470,38,'#efe6d2'); ptitle(g,'BASTERDS',520,44,'#efe6d2'); grain(g, w, h); });
+function poster(id, x, rot){ const g = group(id, x, .12, -.38); g.rotation.set(-.12, rot, 0); const e = PM(0xe8dcc0, 'paper');   // a 2:3 one-sheet on board
+  box(.46, .69, .012, [e, e, e, e, art('poster_' + id, .5), e], 0, .345, 0, g); box(.48, .71, .006, M(0x1a120a, .6), 0, .345, -.008, g); }
+poster('nocountry', tvx - .54, .08);
+poster('twbb', tvx, 0);
+poster('django', tvx + .54, -.08);
 
 const S5 = scene.children.length;
 // ---------- sports analytics board (small) ----------
