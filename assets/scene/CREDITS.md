@@ -35,3 +35,39 @@ enlarged to 512 x 768. No real spine photos could be found for the books, so the
 | `covers/book_meridian.webp` | Blood Meridian, Cormac McCarthy (Vintage International, ISBN 9780679728757), front cover | Target product image (current printing): https://target.scene7.com/is/image/Target/GUEST_c4250ef2-2509-437e-ad90-b68e71582f73?wid=800&hei=1200&fmt=png |
 | `covers/book_bell.webp` | For Whom the Bell Tolls, Ernest Hemingway (Scribner, ISBN 9780684803357), front cover | Amazon product image (current printing; back cover confirms the ISBN): https://m.media-amazon.com/images/I/71Vrxr9o8jL._SL1500_.jpg |
 | `covers/book_eden.webp` | East of Eden, John Steinbeck (Penguin, ISBN 9780142004234), front cover | Open Library Covers API: https://covers.openlibrary.org/b/id/9255321-L.jpg |
+
+## Antique shelf (`antiques/`)
+
+The film posters, comic slabs, BYTE cover and museum photos are not free-licensed: each belongs to its rights holder
+and is shown here only to depict the item. The punch card photo is CC BY-SA 4.0. All were cropped, resized and
+re-encoded to WebP.
+
+| File | Item | Source |
+|---|---|---|
+| `antiques/poster_fmj.webp` | Full Metal Jacket, 1987 US one-sheet | Posteritati https://posteritati.com/poster/10904/full-metal-jacket-original-1987-us-one-sheet-movie-poster : https://cdn.posteritati.com/posters/000/000/072/504/full-metal-jacket-lg-web.jpg |
+| `antiques/poster_starwars.webp` | Star Wars, 1977 Style A first printing (77/21-0) | Sotheby's https://www.sothebys.com/en/buy/_tom-jung-vintage-star-wars-movie-poster-2b25 : https://sothebys-md.brightspotcdn.com/92/ff/f6cc514d45c9a41e7608a873b46a/tom-jung-vintage-star-wars-movie-poster-2b25.jpg |
+| `antiques/poster_superman.webp` | Superman, 1978 US one-sheet (regular theatrical), Bob Peak | Posteritati https://posteritati.com/poster/27726/superman-original-1978-us-one-sheet-movie-poster : https://cdn.posteritati.com/posters/000/000/079/589/superman-full.jpg |
+| `antiques/slab_ms5.webp` | Marvel Spotlight #5 (1972), CGC 9.6 | Quality Comix https://www.qualitycomix.com/comics/item/453426/marvelspotlight5cgcnm961stappearanceghostriderploogcover : https://storage.googleapis.com/qc-website/size_f/item-453426.jpg |
+| `antiques/slab_asm129.webp` | The Amazing Spider-Man #129 (1974), CGC 9.8 | ComicConnect https://www.comicconnect.com/item/968102 : https://www.comicconnect.com/coverimages/gallery/ama1.42853.jpg |
+| `antiques/dday_map.webp` | "Canadian Assaults D-Day: Map 2" | Canadian War Museum 19980056-271, https://www.warmuseum.ca/collections/archive/3134658 : https://www.warmuseum.ca/ke/_resources/5893886/19980056-271-cmhsize-large.jpg (ruler cropped off) |
+| `antiques/bond.webp` | Victory Bonds poster, "Help Finish the Job", Franklin Arbuckle | Canadian War Museum 19750317-099, https://www.warmuseum.ca/collections/artifact/1024664 : https://www.warmuseum.ca/ke/_resources/5749990/19750317-099-cmhsize-large.jpg |
+| `antiques/osborn_vc.webp` | Victoria Cross medal set, CSM John Robert Osborn | Canadian War Museum 19950061-001, https://www.warmuseum.ca/collections/artifact/1126270 : https://www.warmuseum.ca/ke/_resources/5818491/19950061-001-cmhsize-large.jpg (white background removed) |
+| `antiques/note.webp` | $5 note, 1937 series, overprinted SPECIMEN | Source: Bank of Canada. https://www.bankofcanadamuseum.ca/collection/images/1992,0037,00299,000,a1,2d0070.jpg (reproduction rules: https://www.bankofcanada.ca/banknotes/using-bank-note-images/) |
+| `antiques/byte.webp` | BYTE, issue #1, September 1975 | DigiBarn https://www.digibarn.com/collections/mags/byte-covers/BYTE-1975-09-cov1.jpg |
+| `antiques/punchcard.webp` | IBM 5081 punch card | Rjluna2, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), cropped: https://commons.wikimedia.org/wiki/File:Blank_ibm_5081_punch_card.jpg |
+
+Modelled in 3D, no image used. The watches are shown at twice life size; the chip is true to size. References:
+
+- Audemars Piguet Royal Oak 5402ST: https://jewelry.ha.com/itm/timepieces/wristwatch/audemars-piguet-finely-preserved-and-important-royal-oak-ref-5402st-jumbo-circa-1989/a/5540-54153.s
+- Cartier Tank Louis: https://jewelry.ha.com/itm/timepieces/wristwatch/cartier-18k-yellow-gold-vintage-tank-louis/a/5556-54046.s
+- Waltham pocket watch: https://jewelry.ha.com/itm/timepieces/wristwatch/waltham-finely-preserved-14k-watch-circa-1901/a/21160-12091.s
+- Intel C4004: https://commons.wikimedia.org/wiki/File:Intel_C4004_.gif and https://collection.sciencemuseumgroup.org.uk/objects/co523245
+
+## Sports screen (`sports/`)
+
+| File | What | Source |
+|---|---|---|
+| `sports/rb22.webp` | Red Bull RB22, Max Verstappen, Spa-Francorchamps 2026 | Der Alf, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), cropped: https://commons.wikimedia.org/wiki/File:F1_2026,_Red_Bull_Racing,_Red_Bull_RB22,_Max_Verstappen,_Spa_Francorchamps_(55425736764)_(cropped).jpg |
+| `sports/nfl-logos.webp` | The 32 team logos (trademarks of the teams and the NFL) | ESPN: `https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500/<team>.png&h=200&w=200` |
+| `sports/snapshot.json` | Pole lap, 2025 Abu Dhabi GP | Telemetry: OpenF1 https://api.openf1.org/v1 (session 9835, driver 1). Lap number, time and sectors: FIA sheet https://api.fia.com/sites/default/files/2025_24_uae_f1_q0_timing_qualifyingsessionsectoranalysis_v01.pdf |
+| `sports/snapshot.json` | NFL, as of December 23, 2026 | Standings and seeds: https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season=2026 , seeds checked against https://www.foxsports.com/stories/nfl/nfl-playoff-picture-afc-nfc-seeds-week-15-begins . Trades: https://www.nfl.com/news/nfl-trade-deadline-track-every-move-since-start-of-2026-regular-season |
