@@ -1,0 +1,12 @@
+{
+  "name": "farm-background-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only helpers for the background: make_poster.mjs renders assets/farm.svg to the poster images.",
+  "scripts": {
+    "poster": "node make_poster.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.57.0"
+  }
+}
