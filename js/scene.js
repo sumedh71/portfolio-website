@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawSportsBoard } from './sports-board.js';
 {
 const stage = document.getElementById('stage'), tip = document.getElementById('tip'), cap = document.getElementById('cap'), load = document.getElementById('load');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,16 +26,26 @@ const INFO = {
   nocountry: ['No Country for Old Men (2007)', 'Favourite film.'],
   twbb: ['There Will Be Blood (2007)', 'Favourite film.'],
   django: ['Django Unchained (2012)', 'Favourite film.'],
-  board: ['Sports analytics board', 'NFL win probability and EPA per play, F1 lap deltas and constructors points. Sample data for now.'],
+  board: ['Sports analytics screen', 'Left: the 2025 Abu Dhabi GP pole lap. Right: NFL trades, standings and playoff seeds. Click it for a close look.'],
   fridge: ['Mini-fridge', 'Next to the chairs, plugged into the power station.'],
   cooler: ['Cooler', 'By the chairs, with ice and backups.'],
   beer: ['Beers', 'A few bottles left out by the cooler.'],
-  antiques: ['WW2 antiques shelf', 'A small shelf of rare Second World War pieces, right beside the bookshelf. These are placeholders until you name your own.'],
-  helmet: ['Field helmet', 'An olive-drab steel helmet with its chin strap. Placeholder antique.'],
-  radio: ['Field radio', 'A portable field radio with its whip antenna. Placeholder antique.'],
-  binoculars: ['Field binoculars', 'Brass-trimmed service binoculars. Placeholder antique.'],
-  canteen: ['Canteen', 'A wool-covered service canteen. Placeholder antique.'],
-  medals: ['Medal case', 'Three service medals on red velvet, with a rolled map behind. Placeholder antique.']
+  antiques: ['Antique shelf', 'Film posters and graded comics on top. Inside: Canada at war, a watch collection and early computing.'],
+  fmj: ['Full Metal Jacket (1987)', 'US one-sheet, framed.'],
+  starwars: ['Star Wars (1977)', 'One-sheet, Style A, first printing, framed.'],
+  superman: ['Superman (1978)', 'US one-sheet by Bob Peak, framed.'],
+  ms5: ['Marvel Spotlight #5 (1972)', 'First Ghost Rider, in its CGC 9.6 slab.'],
+  asm129: ['The Amazing Spider-Man #129 (1974)', 'First Punisher, in its CGC 9.8 slab.'],
+  ddaymap: ['D-Day map, "Canadian Assaults"', 'The Canadian landings of 6 June 1944. Canadian War Museum 19980056-271.'],
+  bond: ['Victory Bonds poster, "Help Finish the Job"', 'Second World War poster by Franklin Arbuckle. Canadian War Museum 19750317-099.'],
+  note5: ['Bank of Canada $5 note, 1937 series', 'Dated January 2, 1937. Source: Bank of Canada.'],
+  osborn: ['Victoria Cross medal set, CSM John Osborn', 'Winnipeg Grenadiers, Hong Kong, 19 December 1941. Canadian War Museum 19950061-001.'],
+  royaloak: ['Audemars Piguet Royal Oak, Ref. 5402ST', '39 mm steel case with a black Tapisserie dial.'],
+  tank: ['Cartier Tank Louis', '18k yellow gold, 23.5 x 30 mm, with blued hands.'],
+  pocketwatch: ['Waltham pocket watch, about 1901', '14k gold, 48.5 mm, white enamel dial and blued spade hands.'],
+  byte: ['BYTE, issue #1, September 1975', 'The first issue of the small systems journal.'],
+  punchcard: ['IBM 5081 punch card', 'A blank 80-column card.'],
+  i4004: ['Intel C4004, 1971', 'The first commercial microprocessor, in white ceramic with gold pins. Shown true to size.']
 };
 function say(id){ const i = INFO[id]; if(!i) return; cap.innerHTML = ''; const b = document.createElement('b'); b.textContent = i[0]; const s = document.createElement('span'); s.textContent = i[1]; cap.append(b, s); }
 
@@ -71,6 +82,12 @@ const ENV = await Promise.race([new HDRLoader().loadAsync(ASSET + 'evening_field
 // real artwork: album covers, theatrical posters, book covers (assets/scene/covers, sources in CREDITS.md)
 const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_zachbryan', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden'];
 const COV = await Promise.race([Promise.all(COVER_KEYS.map(k => new T.TextureLoader().loadAsync(`${ASSET}covers/${k}.webp`).then(t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return [k, t]; }))).then(Object.fromEntries), timeout(20000)]).catch(() => null);
+// the antique shelf's real images, the sports screen's data and the panel texts; anything that fails to load is left out
+const getTex = (path, srgb = true) => new T.TextureLoader().loadAsync(ASSET + path).then(t => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return t; }).catch(() => null);
+const getJSON = path => fetch(ASSET + path).then(r => r.ok ? r.json() : null).catch(() => null);
+const ANT_KEYS = ['poster_fmj', 'poster_starwars', 'poster_superman', 'slab_ms5', 'slab_asm129', 'dday_map', 'bond', 'note', 'osborn_vc', 'byte', 'punchcard'];
+const [antTex, SNAP, CARTEX, LOGOTEX, DESC] = await Promise.all([Promise.all(ANT_KEYS.map(k => getTex(`antiques/${k}.webp`).then(t => [k, t]))).then(Object.fromEntries), getJSON('sports/snapshot.json'), getTex('sports/rb22.webp'), getTex('sports/nfl-logos.webp'), getJSON('descriptions.json')]);
+for (const [id, d] of Object.entries(DESC || {})) if (INFO[id] && d.title) INFO[id][0] = d.title;   // one name everywhere: tooltip, caption, panel
 // printed artwork is lit like everything else (MeshStandardMaterial), never self-lit
 const art = (k, r = .5) => new T.MeshStandardMaterial({ map: COV && COV[k] ? COV[k] : null, color: COV && COV[k] ? 0xffffff : 0x8a7e6c, roughness: r });
 stage.prepend(renderer.domElement);
@@ -265,7 +282,7 @@ function addWind(mat, amp){ mat.onBeforeCompile = sh => { sh.uniforms.uWind = WI
 addWind(grassM, .9);
 const dm = new T.Object3D(), tint = new T.Color();
 // no grass growing through furniture: the bookshelf, the record crate and the antiques shelf (their final, relocated spots)
-const CLEAR = [[2.85, .1, .85], [3.55, 1.45, .6], [3.95, .55, .75]];
+const CLEAR = [[2.85, .1, .85], [3.55, 1.45, .6], [3.95, .55, .75], [1.7, -1.6, .85]];
 [[clump(8, .1, .2, .013, .12, 0), 4600, 1], [clump(6, .2, .34, .012, .25, 3), 1250, .9], [clump(7, .12, .26, .011, .7, 1), 1400, .8]].forEach(([cg, N, dz]) => {
   const im = new T.InstancedMesh(cg, grassM, N); let n = 0;
   for (let i = 0; i < N*1.6 && n < N; i++){ const x = (rnd()-.5)*34, z = -13 + rnd()*19; if (Math.hypot(x, z - 1.0) < 3.0 || CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
@@ -527,48 +544,113 @@ sleeve('boniver', SH.x + CX - .11, 0, SH.z + CZ + .27, .08, -.3);
 sleeve('zachbryan', SH.x + CX + .16, 0, SH.z + CZ + .29, -.12, -.29);
 
 const S2 = scene.children.length;
-// ---------- WW2 antiques shelf, right beside the bookshelf ----------
-const ant = group('antiques', -4.72, 0, -1.0);
-const dark = PM(0x4a2c14, 'wood', { r: .55, rp: [1.4, 1.4] }), od = PM(0x4b5320, 'paint', { r: .7, m: .15 }), brass = PM(0xb08d3c, 'metal', { r: .32, m: .85 });
-rbox(.04, .92, .36, .006, dark, -.4, .46, 0, ant); rbox(.04, .92, .36, .006, dark, .4, .46, 0, ant);
-rbox(.88, .04, .38, .006, dark, 0, .92, 0, ant); rbox(.78, .035, .34, .005, dark, 0, .48, 0, ant); rbox(.78, .05, .34, .005, dark, 0, .05, 0, ant); box(.8, .88, .015, PM(0x2d1a0b, 'wood', { r: .8 }), 0, .47, -.17, ant);
-blob(-4.72, -1.0, 1.1, .6);
-const helm = group('helmet', -4.93, .94, -1.0);
-const hp = [[.001,.13],[.04,.128],[.08,.114],[.108,.09],[.126,.058],[.136,.026],[.14,.006],[.152,.0],[.158,-.006],[.156,-.012]].map(([r, y]) => new T.Vector2(r, y + .012));
-mesh(new T.LatheGeometry(hp, 40), Object.assign(od.clone(), { side: T.DoubleSide }), 0, 0, 0, helm).scale.set(1, 1, 1.12);
-const hRim = mesh(new T.TorusGeometry(.156, .006, 6, 40), M(0x3e4519, .6, .3), 0, .002, 0, helm); hRim.rotation.x = Math.PI/2; hRim.scale.set(1, 1.12, 1);
-tube([V(-.13, .02, .04), V(-.1, -.02, .12), V(0, -.03, .16), V(.1, -.02, .12), V(.13, .02, .04)], .006, PM(0x5a4426, 'fabric', { r: .9 }), helm, 24);
-box(.018, .012, .006, brass, 0, -.03, .162, helm);
-const radio = group('radio', -4.5, .94, -1.02);
-rbox(.13, .26, .1, .02, od, 0, .13, 0, radio);
-const dial = tex(128, 64, (g, w, h) => { g.fillStyle = '#d9cfae'; g.fillRect(0,0,w,h); g.strokeStyle = '#2a2418'; g.lineWidth = 1.5; for (let i = 0; i <= 20; i++){ const x = 10 + i*5.4; g.beginPath(); g.moveTo(x, 34); g.lineTo(x, i % 5 ? 42 : 48); g.stroke(); } g.fillStyle = '#2a2418'; g.font = '600 12px sans-serif'; g.fillText('3.5  4.5  5.5  6.5', 8, 22); g.strokeStyle = '#a3261c'; g.beginPath(); g.moveTo(62, 14); g.lineTo(62, 56); g.stroke(); });
-box(.08, .045, .004, M(0x1a1a14, .4), 0, .19, .052, radio); mesh(new T.PlaneGeometry(.072, .036), new T.MeshStandardMaterial({ map: dial, roughness: .4 }), 0, .19, .055, radio);
-[[-.03,.11],[.03,.11]].forEach(([x, y]) => { const k = cyl(.016, .018, .02, M(0x111111, .45), x, y, .06, radio, 16); k.rotation.x = Math.PI/2; box(.003, .012, .003, M(0xdddddd, .4), x, y + .006, .071, radio); });
-for (let i = 0; i < 6; i++) box(.07, .004, .004, M(0x2a2e14, .8), 0, .04 + i*.009, .052, radio);
-rod(V(.04, .26, -.02), V(.08, .66, -.05), .003, M(0xaaaaaa, .25, .9), radio); cyl(.008, .008, .02, M(0x222222, .5), .04, .265, -.02, radio, 10); mesh(new T.SphereGeometry(.006, 8, 8), M(0xaaaaaa, .25, .9), .08, .66, -.05, radio);
-tube([V(-.066, .2, -.03), V(-.08, .3, -.03), V(-.03, .34, -.03), V(.03, .34, -.03), V(.08, .3, -.03), V(.066, .2, -.03)], .005, PM(0x6b6440, 'fabric', { r: 1 }), radio, 24);
-const bino = group('binoculars', -4.95, .5, -.98);
-const binoM = PM(0x1d1d1b, 'paint', { r: .55, m: .2 });
-[-.042, .042].forEach(x => { cyl(.022, .022, .07, binoM, x, .06, .015, bino, 18); rbox(.05, .06, .07, .012, binoM, x*1.25, .1, -.01, bino); cyl(.031, .028, .05, binoM, x*1.4, .055, -.04, bino, 20); cyl(.032, .032, .012, brass, x*1.4, .03, -.04, bino, 20);
-  const lens = cyl(.026, .026, .002, new T.MeshStandardMaterial({ color: 0x1a2a3a, roughness: .05, metalness: .9 }), x*1.4, .024, -.04, bino, 20);
-  cyl(.017, .02, .02, M(0x0d0d0d, .7), x, .1 + .03, .015, bino, 16); });
-cyl(.008, .008, .1, brass, 0, .12, .0, bino, 10).rotation.z = Math.PI/2; cyl(.012, .012, .02, M(0x111111, .5), 0, .13, 0, bino, 14);
-const cant = group('canteen', -4.55, .5, -1.0);
-const cb = cyl(.075, .075, .2, PM(0x5a5a3a, 'fabric', { r: 1, rp: [3, 3] }), 0, .1, 0, cant, 28); cb.scale.set(1.15, 1, .55);
-cyl(.025, .03, .015, M(0x8a8a80, .35, .8), 0, .208, 0, cant, 16); cyl(.022, .022, .03, M(0x2a2a2a, .4, .6), 0, .23, 0, cant, 16);
-tube([V(0, .24, .015), V(.04, .23, .03), V(.06, .2, .04)], .0018, M(0x8a8a80, .3, .9), cant, 10);
-box(.03, .14, .004, PM(0x4a4a2e, 'fabric'), .07, .1, .045, cant); cyl(.006, .006, .004, brass, .07, .15, .048, cant, 10).rotation.x = Math.PI/2;
-const med = group('medals', -4.72, .075, -.98);
-rbox(.34, .045, .22, .006, PM(0x2b1a10, 'wood', { r: .45 }), 0, .022, 0, med); box(.31, .01, .19, PM(0x6e1520, 'fabric', { r: 1, rp: [2, 2] }), 0, .046, 0, med);
-const lidM = new T.Group(); lidM.position.set(0, .045, -.11); lidM.rotation.x = -1.9; med.add(lidM);
-rbox(.34, .02, .22, .006, PM(0x2b1a10, 'wood', { r: .45 }), 0, 0, .11, lidM); box(.31, .006, .19, PM(0x6e1520, 'fabric', { r: 1, rp: [2, 2] }), 0, -.012, .11, lidM);
-[-.09, 0, .09].forEach((x, i) => { const rc = [[0x2e5a8a, 0xd8c27a], [0x8a2e2e, 0xe8e0d0], [0x3d6b3a, 0xc8a84a]][i];
-  const rbT = tex(32, 64, g => { g.fillStyle = '#' + rc[0].toString(16).padStart(6, '0'); g.fillRect(0,0,32,64); g.fillStyle = '#' + rc[1].toString(16).padStart(6, '0'); g.fillRect(13,0,6,64); g.fillRect(3,0,3,64); g.fillRect(26,0,3,64); });
-  const rb = box(.035, .004, .065, new T.MeshStandardMaterial({ map: rbT, roughness: .9 }), x, .054, -.03, med);
-  const disc = new T.CylinderGeometry(.022, .022, .005, 8); const md = mesh(disc, brass, x, .056, .028, med); md.rotation.y = Math.PI/8;
-  mesh(new T.ConeGeometry(.012, .004, 5), brass, x, .06, .028, med); box(.008, .003, .01, brass, x, .056, .0, med); });
-const mapRoll = cyl(.033, .033, .3, PM(0xd9c79a, 'paper', { r: .9, rp: [2, 1] }), .02, .11, -.04, ant, 24); mapRoll.rotation.z = Math.PI/2;
-[-.07, .11].forEach(x => { const t2 = mesh(new T.TorusGeometry(.034, .003, 6, 20), M(0x7a3a20, .9), .02 + x, .11, -.04, ant); t2.rotation.y = Math.PI/2; });
+// ---------- antique shelf, right beside the bookshelf ----------
+// On top: three framed film posters and two CGC slabs. Inside, one theme per section: Canada at war (top), watches
+// (middle), early computing (bottom). Every picture is a photo or scan of the real item (assets/scene/antiques, CREDITS.md).
+const AX = -4.72, AZ = -1.0, ant = group('antiques', AX, 0, AZ);
+const dark = PM(0x4a2c14, 'wood', { r: .55, rp: [1.4, 1.4] }), brass = PM(0xb08d3c, 'metal', { r: .32, m: .85 });
+const TOP = 1.34, FLOORS = [.075, .5, .92];   // top board and the three section floors
+rbox(.04, 1.32, .36, .006, dark, -.4, .66, 0, ant); rbox(.04, 1.32, .36, .006, dark, .4, .66, 0, ant); rbox(.88, .04, .38, .006, dark, 0, 1.32, 0, ant);
+rbox(.78, .05, .34, .005, dark, 0, .05, 0, ant); rbox(.78, .03, .34, .005, dark, 0, .485, 0, ant); rbox(.78, .03, .34, .005, dark, 0, .905, 0, ant); box(.8, 1.28, .015, PM(0x2d1a0b, 'wood', { r: .8 }), 0, .67, -.17, ant);
+blob(AX, AZ, 1.1, .6);
+const antArt = (k, r = .5, o = {}) => new T.MeshStandardMaterial(Object.assign({ map: antTex[k], roughness: r }, o));
+const at = (id, x, y, z, ry = 0) => { const g = group(id, AX + x, y, AZ + z); g.rotation.y = ry; return g; };
+const clearM = new T.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .16, roughness: .06, metalness: .1, depthWrite: false });
+const frameM = M(0x17120d, .35, .2), goldM = M(0xd9a441, .24, 1), steelM = M(0xc4c8cc, .3, 1), feltM = PM(0x2a1712, 'fabric', { r: 1, rp: [2, 2] }), blackM = M(0x0c0c0c, .5);
+// a picture in a slim frame, standing on its bottom edge and leaning back on a strut
+function framed(id, k, w, h, x, y, z, o = {}){ if (!antTex[k]) return; const g = at(id, x, y, z, o.ry), t = new T.Group(), b = o.b || .009; t.rotation.x = -(o.lean === undefined ? .1 : o.lean); g.add(t);
+  [[0, b/2, w + b*2, b], [0, h + b*1.5, w + b*2, b], [-(w + b)/2, h/2 + b, b, h], [(w + b)/2, h/2 + b, b, h]].forEach(([fx, fy, fw, fh]) => rbox(fw, fh, .014, .0025, o.frame || frameM, fx, fy, .002, t));
+  box(w + b, h + b, .004, frameM, 0, h/2 + b, -.005, t); mesh(new T.PlaneGeometry(w, h), antArt(k, .55), 0, h/2 + b, 0, t); if (o.strut !== false) rod(V(0, h*.62, -.007), V(0, .002, -h*.3 - .01), .003, frameM, t, 6); return g; }
+framed('fmj', 'poster_fmj', .162, .243, -.335, TOP, .02, { ry: .06 });
+framed('starwars', 'poster_starwars', .162, .243, -.147, TOP, .02);
+framed('superman', 'poster_superman', .162, .245, .041, TOP, .02);
+// the slab photo already shows the case, label and comic: it sits on a clear acrylic block on a small easel foot
+function slab(id, k, w, h, x){ if (!antTex[k]) return; const g = at(id, x, TOP, .03, -.05), t = new T.Group(); t.rotation.x = -.1; t.position.y = .008; g.add(t);
+  mesh(new T.PlaneGeometry(w, h), antArt(k, .3), 0, h/2, .0045, t); rbox(w, h, .008, .003, M(0x15161a, .3), 0, h/2, 0, t); rbox(w + .004, h + .004, .013, .004, clearM, 0, h/2, 0, t).castShadow = false;
+  rbox(w*.7, .008, .07, .003, blackM, 0, .004, -.012, g); rod(V(0, h*.5, -.006), V(0, 0, -h*.26), .003, blackM, t, 6); }
+slab('ms5', 'slab_ms5', .148, .243, .216); slab('asm129', 'slab_asm129', .152, .243, .376);
+
+// ---------- section 1: Canada at war ----------
+framed('ddaymap', 'dday_map', .27, .2444, -.235, FLOORS[2], -.1, { lean: .08, strut: false, b: .01 });
+framed('bond', 'bond', .2, .2675, .022, FLOORS[2], -.1, { lean: .08, strut: false, b: .008 });
+rbox(.24, .12, .09, .005, dark, .255, FLOORS[2] + .06, -.095, ant);   // riser
+if (antTex.osborn_vc){ const g = at('osborn', .255, FLOORS[2] + .12, -.1), t = new T.Group(); t.rotation.x = -.14; g.add(t);   // court-mounted set, 17 x 11 cm, on a velvet board
+  rbox(.215, .15, .012, .004, frameM, 0, .075, 0, t); box(.2, .135, .002, PM(0x3a1a20, 'fabric', { r: 1, rp: [2, 2] }), 0, .075, .0065, t); mesh(new T.PlaneGeometry(.17, .1103), antArt('osborn_vc', .5, { alphaTest: .5 }), 0, .075, .0095, t); }
+framed('note5', 'note', .153, .0723, .255, FLOORS[2], -.032, { lean: .16, b: .006, frame: goldM, strut: false });
+
+// ---------- section 2: watches, modelled in millimetres at twice life size ----------
+// Case sizes, metals and dials follow Heritage Auctions lots: Royal Oak 5402ST (5540-54153), Tank Louis (5556-54046),
+// Waltham 14k (21160-12091). Each watch faces +z with 12 o'clock up.
+const MM = .002, ROM = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+const dialTex = draw => { const t = tex(1024, 1024, g => { g.translate(512, 512); draw(g); }); t.anisotropy = ANISO; return t; };
+const polyShape = pts => { const s = new T.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return s; };
+const extr = (s, d, bv) => new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelOffset: -bv, bevelSegments: 2, curveSegments: 48 });
+const hand = (pts, m, deg, z, p) => { const o = mesh(new T.ExtrudeGeometry(polyShape(pts), { depth: .15, bevelEnabled: false }), m, 0, 0, z, p); o.rotation.z = -deg*Math.PI/180; return o; };
+const blueM = M(0x16307a, .22, .7), brushM = PM(0xb9bdc1, 'metal', { r: .38, m: 1 }), HOUR = 305, MIN = 54;   // 10:09
+// closed loop behind the watch head, for a bracelet or strap around the display cushion
+const loopOf = half => new T.CatmullRomCurve3([...half, ...half.slice(0, -1).reverse().map(([y, z]) => [-y, z])].map(([y, z]) => V(0, y, z)));
+const loopRO = loopOf([[21, 2], [25.5, -4], [27.5, -15], [25, -30], [15, -40], [0, -43]]), loopTank = loopOf([[13, 2.6], [17.5, -1.5], [20.4, -11], [19, -22], [11.5, -30.5], [0, -33.5]]);
+function around(loop, n, u0, fn){ for (let i = 0; i < n; i++){ const u = u0 + (1 - 2*u0)*(i + .5)/n, c = loop.getPointAt(u), t = loop.getTangentAt(u), g = new T.Group(); g.position.copy(c); g.rotation.x = Math.atan2(t.z, t.y); fn(g, Math.abs(u - .5)*2); } }
+function watchStand(id, x, cu = [24.4, 20.5, -20, 36]){ const g = at(id, x, FLOORS[1], -.02); rbox(.15, .016, .13, .005, dark, 0, .008, -.01, g); rbox(.075, .07, .06, .006, dark, 0, .05, -.035, g);
+  const w = new T.Group(); w.position.set(0, .085 + ((cu ? cu[0] : 24) + 3)*MM, .012); w.rotation.x = -.2; w.scale.setScalar(MM); g.add(w);
+  if (cu){ const c = cyl(1, 1, cu[3], feltM, 0, 0, cu[2], w, 40); c.rotation.z = Math.PI/2; c.scale.set(cu[0], 1, cu[1]); } return [g, w]; }
+{ // Audemars Piguet Royal Oak: tonneau case, octagonal bezel with eight hexagonal screws, black Tapisserie dial, integrated bracelet
+  const [, w] = watchStand('royaloak', -.23), oct = a => Array.from({ length: 8 }, (_, i) => { const t = (22.5 + 45*i)*Math.PI/180, r = a/Math.cos(Math.PI/8); return [Math.cos(t)*r, Math.sin(t)*r]; });
+  mesh(extr(polyShape([[-12.5, 21.5], [12.5, 21.5], [18.2, 13], [19.5, 7], [19.5, -7], [18.2, -13], [12.5, -21.5], [-12.5, -21.5], [-18.2, -13], [-19.5, -7], [-19.5, 7], [-18.2, 13]]), 4.2, .7), brushM, 0, 0, 0, w);
+  mesh(extr(polyShape(oct(18.1)), .8, .2), blackM, 0, 0, 4.2, w);
+  const bz = polyShape(oct(17.7)); bz.holes.push(new T.Path().absarc(0, 0, 14.4, 0, 7, true)); mesh(extr(bz, 2, .5), brushM, 0, 0, 5, w); mesh(new T.TorusGeometry(14.5, .28, 8, 80), steelM, 0, 0, 7, w);
+  for (let i = 0; i < 8; i++){ const a = (22.5 + 45*i)*Math.PI/180, sx = Math.cos(a)*16.55, sy = Math.sin(a)*16.55, sc = cyl(1.35, 1.35, .5, steelM, sx, sy, 7.45, w, 6); sc.rotation.x = Math.PI/2; box(2.1, .3, .1, blackM, sx, sy, 7.72, w).rotation.z = a + Math.PI/2; }
+  const dt = dialTex(g => { g.fillStyle = '#15181d'; g.fillRect(-512, -512, 1024, 1024); for (let i = -40; i < 40; i++) for (let j = -40; j < 40; j++){ const x = i*13, y = j*13; g.fillStyle = '#272c34'; g.fillRect(x + 2, y + 2, 9, 9); g.fillStyle = '#39404a'; g.fillRect(x + 2, y + 2, 9, 2); }
+    g.fillStyle = '#15181d'; g.beginPath(); g.arc(0, 0, 512, 0, 7); g.arc(0, 0, 452, 0, 7, true); g.fill(); g.fillStyle = '#e9ecee'; for (let i = 0; i < 60; i++){ g.save(); g.rotate(i*Math.PI/30); g.fillRect(-2, -490, i % 5 ? 4 : 7, 20); g.restore(); }
+    g.fillStyle = '#15181d'; g.fillRect(-190, -262, 380, 78); g.fillStyle = '#eef0f1'; g.textAlign = 'center'; g.font = '600 40px Besley, serif'; g.fillText('AUDEMARS PIGUET', 0, -210, 360);
+    g.fillStyle = '#f2f2ee'; g.fillRect(312, -36, 74, 72); g.fillStyle = '#111'; g.font = '700 54px sans-serif'; g.fillText('23', 349, 20); });
+  mesh(new T.CircleGeometry(14.5, 64), new T.MeshStandardMaterial({ map: dt, roughness: .45, metalness: .2 }), 0, 0, 5.2, w);
+  for (let i = 0; i < 12; i++) if (i !== 3){ const a = i*Math.PI/6, two = i === 0; (two ? [-.85, .85] : [0]).forEach(dx => { const b = new T.Group(); b.rotation.z = -a; w.add(b); rbox(1.05, i % 6 ? 3.4 : 3.2, .35, .12, steelM, dx, 10.6, 5.4, b); box(.5, 2.6, .05, M(0xeef0e6, .6), dx, 10.6, 5.6, b); }); }
+  hand([[-.65, -2], [.65, -2], [.65, 7.6], [0, 8.2], [-.65, 7.6]], steelM, HOUR, 5.75, w); hand([[-.55, -2.4], [.55, -2.4], [.55, 11.6], [0, 12.2], [-.55, 11.6]], steelM, MIN, 6, w); cyl(.9, .9, .4, steelM, 0, 0, 6.2, w, 20).rotation.x = Math.PI/2;
+  mesh(new T.CircleGeometry(14.4, 64), clearM, 0, 0, 6.9, w).castShadow = false; const cr = cyl(2.5, 2.5, 3, brushM, 20.6, 0, 2.6, w, 6); cr.rotation.z = Math.PI/2;
+  around(loopRO, 25, .012, (l, e) => { w.add(l); const k = 16 + 9*Math.pow(e, 1.4); rbox(k, 4.3, 2.4, .5, brushM, 0, 0, 0, l); [-.2, .2].forEach(q => rbox(k*.17, 1.5, 2, .4, steelM, k*q, 2.7, 0, l)); }); }
+{ // Cartier Tank Louis: rounded brancards, Roman chapter ring, railway minutes, blued sword hands, sapphire cabochon
+  const [, w] = watchStand('tank', 0, [18.6, 15.6, -16, 28]); rbox(20, 24.6, 4.6, 1, goldM, 0, 0, 2.3, w); [-10.15, 10.15].forEach(x => rbox(3.2, 30, 5.8, 1.5, goldM, x, 0, 2.9, w)); [-11.9, 11.9].forEach(y => rbox(18, 1.6, 5.2, .7, goldM, 0, y, 2.9, w));
+  const dt = dialTex(g => { g.save(); g.scale(1, 17.4/22.4); g.fillStyle = '#f6f0e0'; g.fillRect(-512, -512*1.3, 1024, 1332); const K = 22.4/17.4, Y = 512*K; g.strokeStyle = '#16130f'; g.lineWidth = 3;
+    const HX = 232, HY = 330; g.strokeRect(-HX, -HY, HX*2, HY*2); g.strokeRect(-HX + 20, -HY + 20, HX*2 - 40, HY*2 - 40);
+    const edge = (a, ex, ey) => { const c = Math.sin(a), s = -Math.cos(a), k = Math.min(ex/Math.max(1e-6, Math.abs(c)), ey/Math.max(1e-6, Math.abs(s))); return [c*k, s*k]; };
+    for (let i = 0; i < 60; i++){ const a = i*Math.PI/30, [x0, y0] = edge(a, HX, HY), [x1, y1] = edge(a, HX - 20, HY - 20); g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+    g.fillStyle = '#16130f'; g.textAlign = 'center'; g.textBaseline = 'middle'; const POS = [[0, -505], [262, -480], [385, -262], [385, 0], [385, 262], [262, 480], [0, 505], [-262, 480], [-385, 262], [-385, 0], [-385, -262], [-262, -480]];
+    ROM.forEach((r, i) => { const [x, y] = POS[i]; g.save(); g.translate(x, y); g.rotate([0, .42, 1.05, 1.5708, 2.09, 2.72, Math.PI, -2.72, -2.09, -1.5708, -1.05, -.42][i]); g.scale(.72, 1.3); g.font = '600 150px Besley, serif'; g.fillText(r, 0, 6); g.restore(); });
+    g.font = '600 46px Besley, serif'; g.fillText('CARTIER', 0, -200); g.restore(); });
+  mesh(new T.PlaneGeometry(17.4, 22.4), new T.MeshStandardMaterial({ map: dt, roughness: .5 }), 0, 0, 5.05, w);
+  hand([[-.3, -1.6], [.3, -1.6], [.3, 1.4], [.85, 2], [0, 5.8], [-.85, 2], [-.3, 1.4]], blueM, HOUR, 5.2, w); hand([[-.28, -1.8], [.28, -1.8], [.28, 2.4], [.75, 3], [0, 8.6], [-.75, 3], [-.28, 2.4]], blueM, MIN, 5.4, w); cyl(.55, .55, .5, goldM, 0, 0, 5.6, w, 16).rotation.x = Math.PI/2;
+  const cr = cyl(1.5, 1.5, 1.9, goldM, 12.5, 0, 2.9, w, 20); cr.rotation.z = Math.PI/2; mesh(new T.SphereGeometry(1.15, 16, 12), M(0x1b3fb0, .08, .2), 13.6, 0, 2.9, w);
+  const strapM = PM(0x4a2413, 'fabric', { r: .55, rp: [.02, .02], ns: .4 }); around(loopTank, 70, .012, (l, e) => { w.add(l); box(13.5 + 3.5*e, 2.2, 2.1, strapM, 0, 0, 0, l); }); }
+{ // antique pocket watch: Waltham, open face, hung by its bow
+  const [g, w] = watchStand('pocketwatch', .23, null); w.position.set(0, .115, .035); w.rotation.x = -.06; const G2 = M(0xdca648, .22, 1);
+  const pr = [[.01, -6.2], [10, -6], [18, -4.8], [22.6, -2.2], [24.25, .4], [23.8, 2.6], [22.3, 3.6], [21.4, 3.5]].map(([r, y]) => new T.Vector2(r, y)); mesh(new T.LatheGeometry(pr, 72), Object.assign(G2.clone(), { side: T.DoubleSide }), 0, 0, 0, w).rotation.x = Math.PI/2;
+  mesh(new T.TorusGeometry(22.2, .8, 10, 80), G2, 0, 0, 3.3, w);
+  const dt = dialTex(g => { g.fillStyle = '#fbfaf4'; g.fillRect(-512, -512, 1024, 1024); g.strokeStyle = g.fillStyle = '#14120f'; g.lineWidth = 3; [492, 468].forEach(r => { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }); for (let i = 0; i < 60; i++){ g.save(); g.rotate(i*Math.PI/30); g.fillRect(i % 5 ? -2 : -5, -492, i % 5 ? 4 : 10, 24); g.restore(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; ROM.forEach((r, i) => { if (i === 6) return; g.save(); g.rotate(i*Math.PI/6); g.translate(0, -385); g.scale(.72, 1.25); g.font = '600 118px Besley, serif'; g.fillText(r, 0, 0); g.restore(); });
+    g.font = '500 38px Besley, serif'; g.fillText('WALTHAM', 0, -190);
+    g.save(); g.translate(0, 270); [128, 112].forEach(r => { g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }); for (let i = 0; i < 60; i++){ g.save(); g.rotate(i*Math.PI/30); g.fillRect(-1.5, -128, i % 5 ? 3 : 6, i % 5 ? 16 : 24); g.restore(); } g.font = '500 32px Besley, serif'; [60, 10, 20, 30, 40, 50].forEach((n, i) => { const a = i*Math.PI/3; g.fillText(n, Math.sin(a)*84, -Math.cos(a)*84); }); g.restore(); });
+  mesh(new T.CircleGeometry(21.6, 72), new T.MeshStandardMaterial({ map: dt, roughness: .18 }), 0, 0, 2.4, w);
+  const spade = (l, b) => { const p = [[-.35, -3], [.35, -3], [.3, l*.55]]; for (let k = 0; k <= 8; k++){ const a = -Math.PI/2 + k/8*2.5; p.push([Math.cos(a)*b, l*.7 + Math.sin(a)*b*.8]); } p.push([0, l]); for (let k = 8; k >= 0; k--){ const a = -Math.PI/2 + k/8*2.5; p.push([-Math.cos(a)*b, l*.7 + Math.sin(a)*b*.8]); } p.push([-.3, l*.55]); return p; };
+  hand(spade(12.6, 1.9), blueM, HOUR, 2.7, w); hand(spade(18.4, 1.35), blueM, MIN, 2.95, w); cyl(.9, .9, .6, blueM, 0, 0, 3.1, w, 16).rotation.x = Math.PI/2; const sec = hand([[-.12, -1.5], [.12, -1.5], [.08, 4.6], [-.08, 4.6]], blueM, 200, 2.6, w); sec.position.y = -11.4;
+  mesh(new T.CircleGeometry(21.6, 64), clearM, 0, 0, 3.6, w).castShadow = false;
+  cyl(2.2, 2.9, 5, G2, 0, 26.5, 0, w, 20); const kn = cyl(3.3, 3.3, 4.2, G2, 0, 30.8, 0, w, 24); for (let i = 0; i < 24; i++){ const a = i*Math.PI/12; box(.35, 4, .35, G2, Math.cos(a)*3.35, 30.8, Math.sin(a)*3.35, w); }
+  const bow = mesh(new T.TorusGeometry(5.6, .75, 10, 40), G2, 0, 32.2, 0, w); bow.scale.set(1, 1.05, 1);
+  const hy = .115 + 38*MM; tube([V(0, .01, -.055), V(0, .1, -.058), V(0, hy - .004, -.05), V(0, hy + .02, -.012), V(0, hy + .014, .024), V(0, hy + .001, .036), V(0, hy + .006, .046)], .0024, brass, g, 60, 10); }
+
+// ---------- section 3: early computing ----------
+if (antTex.byte){ const g = at('byte', -.24, FLOORS[0], -.115), t = new T.Group(); t.rotation.x = -.1; g.add(t); const paper = M(0xe9e2d0, .9); box(.2134, .2794, .006, [paper, M(0xf1efe8, .6), paper, paper, antArt('byte', .42), paper], 0, .1397, .003, t); }   // 8 3/8 x 11 in, 96 pages
+if (antTex.punchcard){ const g = at('punchcard', .24, FLOORS[0], -.06), t = new T.Group(); t.position.set(0, .012, 0); t.rotation.x = -.2; g.add(t);   // 7 3/8 x 3 1/4 in, corner cut, in a slotted oak block
+  const cw = .1873, ch = .0826, s = polyShape([[0, 0], [cw, 0], [cw, ch], [.0064, ch], [0, ch - .011]]), cg = new T.ShapeGeometry(s), p = cg.attributes.position, uv = cg.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, .006 + p.getX(i)/cw*.988, .012 + p.getY(i)/ch*.976); cg.translate(-cw/2, 0, 0);
+  mesh(cg, antArt('punchcard', .8, { side: T.DoubleSide }), 0, 0, 0, t); rbox(.12, .012, .035, .004, dark, 0, .006, -.002, g); }
+{ // Intel C4004 at true size: a 16-pin DIP, white ceramic 20.3 x 7.4 mm, gold lid, side-brazed gold pins on 2.54 mm centres
+  const g = at('i4004', .01, FLOORS[0], .06); rbox(.06, .012, .045, .003, blackM, 0, .006, 0, g); const bl = rbox(.034, .03, .02, .002, clearM, 0, .027, -.004, g); bl.castShadow = false;
+  const c = new T.Group(); c.position.set(0, .046, .004); c.rotation.x = -.5; c.scale.setScalar(.001); g.add(c); const cer = M(0xf0ede6, .55), au = M(0xe2b04a, .22, 1);
+  rbox(20.3, 7.4, 1.9, .2, cer, 0, 0, 0, c); rbox(11.6, 6.2, .3, .1, au, .3, 0, 1.05, c);
+  const lt = tex(512, 272, (q, w, h) => { q.fillStyle = '#d9a744'; q.fillRect(0, 0, w, h); q.fillStyle = '#3b2a10'; q.textAlign = 'center'; q.font = '700 92px sans-serif'; q.fillText('C4004', w/2, h/2 + 32); }); mesh(new T.PlaneGeometry(10.8, 5.7), new T.MeshStandardMaterial({ map: lt, roughness: .3, metalness: .75 }), .3, 0, 1.23, c);
+  mesh(new T.CylinderGeometry(.9, .9, .1, 20, 1, false, 0, Math.PI), M(0x6d6a63, .8), -10.05, 0, .93, c).rotation.set(Math.PI/2, 0, 0);
+  for (let i = 0; i < 8; i++) [-1, 1].forEach(q => { const x = (i - 3.5)*2.54; box(1.3, .25, 1.9, au, x, q*3.8, -.4, c); box(.48, .25, 4.6, au, x, q*3.8, -3.3, c); }); }
+
 
 const S3 = scene.children.length;
 // ---------- campfire ----------
@@ -705,15 +787,12 @@ poster('django', tvx + .54, -.08);
 const S5 = scene.children.length;
 // ---------- sports analytics board (small) ----------
 const board = group('board', 5.6, 0, -1.05);
-const boardTex = tex(768, 512, (g, w, h) => { g.fillStyle = '#161b1f'; g.fillRect(0,0,w,h); const P = [[16,16],[392,16],[16,264],[392,264]]; const T2 = ['NFL win probability','NFL EPA per play','F1 lap time delta','F1 constructors points']; P.forEach(([x,y],i) => { g.fillStyle = '#222a30'; g.fillRect(x,y,360,232); g.fillStyle = '#e9dcc4'; g.font = '22px Besley'; g.fillText(T2[i], x+16, y+34); g.strokeStyle = 'rgba(233,220,196,.08)'; g.lineWidth = 1; for (let k = 1; k < 5; k++){ g.beginPath(); g.moveTo(x + 16, y + 50 + k*34); g.lineTo(x + 344, y + 50 + k*34); g.stroke(); } });
-  g.lineWidth = 4; g.strokeStyle = '#ebb468'; g.beginPath(); [0,.1,-.05,.2,.15,.35,.28,.5,.46,.62].forEach((v,i) => g.lineTo(32 + i*36, 180 - v*120)); g.stroke();
-  g.fillStyle = '#7fb3d5'; [.8,.55,.7,.3,.45].forEach((v,i) => g.fillRect(420 + i*58, 230 - v*150, 38, v*150)); g.fillStyle = '#ebb468'; g.fillRect(420 + 5*58, 230 - .2*150, 38, .2*150);
-  [['#ff7a59',[.4,.5,.3,.6,.45,.7,.5,.6,.55]],['#7fb3d5',[.2,.1,.3,.15,.25,.1,.2,.05,.15]]].forEach(([c,a]) => { g.strokeStyle = c; g.beginPath(); a.forEach((v,i) => g.lineTo(32 + i*40, 470 - v*150)); g.stroke(); });
-  [[.95,'#ff7a59'],[.8,'#7fb3d5'],[.62,'#7fb3d5'],[.44,'#7fb3d5']].forEach(([v,c],i) => { g.fillStyle = c; g.fillRect(416, 320 + i*42, v*320, 24); });
-  g.fillStyle = '#8e9aa4'; g.font = 'italic 18px Besley'; g.fillText('sample data', 640, 500); });
+const boardCv = document.createElement('canvas'); let boardTex = null;
+if (SNAP){ try { await Promise.all([400, 600, 700].map(w => document.fonts.load(`${w} 28px Besley`))); drawSportsBoard(boardCv, SNAP, CARTEX && CARTEX.image, LOGOTEX && LOGOTEX.image);
+  boardTex = new T.CanvasTexture(boardCv); boardTex.colorSpace = T.SRGBColorSpace; boardTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); } catch(e){ boardTex = null; } }
 rbox(1.22, .84, .045, .015, PM(0x0f1214, 'plastic', { r: .45, m: .4 }), 0, 1.08, 0, board);
-mesh(new T.PlaneGeometry(1.14, .76), new T.MeshBasicMaterial({ map: boardTex, toneMapped: false }), 0, 1.08, .0235, board);
-[-.5, .5].forEach(x => { rod(V(x, 0, .18), V(x, .7, 0), .016, steel, board); rod(V(x, 0, -.3), V(x, .7, 0), .016, steel, board); cyl(.022, .024, .02, capM, x, .01, .18, board, 10); cyl(.022, .024, .02, capM, x, .01, -.3, board, 10); rbox(.06, .05, .05, .01, steel, x, .7, 0, board); });
+const boardScr = mesh(new T.PlaneGeometry(1.14, .76), new T.MeshBasicMaterial({ map: boardTex, color: boardTex ? 0xffffff : 0x14191d, toneMapped: false }), 0, 1.08, .0235, board); boardScr.userData.keep = true;
+[-.5, .5].forEach(x => { rod(V(x, 0, .18), V(x, .7, 0), .016, steel, board); rod(V(x, 0, -.3), V(x, .7, 0), .016, steel, board); cyl(.022, .024, .02, capM, x, .01, .18, board, 10); cyl(.022, .024, .02, capM, x, .01, -.3, board, 10); rbox(.06, .05, .05, .01, steel, x, .7, -.012, board); });
 rod(V(-.5, .3, -.18), V(.5, .3, -.18), .008, steel, board);
 blob(5.6, -1.1, 1.4, .7);
 
@@ -821,17 +900,17 @@ function resize(){ const w = stage.clientWidth, h = stage.clientHeight; if (!w |
 const ro = new ResizeObserver(resize); ro.observe(stage); resize();
 const clamp = v => Math.max(-range, Math.min(range, v));
 let drag = null, moved = false;
-stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, g: goal }; moved = false; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) return; drag = { x: e.clientX, g: goal }; moved = false; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener('pointermove', e => {
-  if (drag){ const dx = e.clientX - drag.x; if (Math.abs(dx) > 5){ moved = true; stage.classList.add('drag'); hide(); } if (moved) goal = clamp(drag.g - dx * (2 * range + 14) / stage.clientWidth * .9); return; }
+  if (drag){ const dx = e.clientX - drag.x; if (Math.abs(dx) > 5){ moved = true; stage.classList.add('drag'); hide(); } if (moved && !focus.id) goal = clamp(drag.g - dx * (2 * range + 14) / stage.clientWidth * .9); return; }
   const hit = hitAt(e); if (hit){ const r = stage.getBoundingClientRect(); tip.textContent = INFO[hit][0]; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.style.opacity = 1; stage.classList.add('hot'); } else hide();
 });
-stage.addEventListener('pointerup', e => { if (drag && !moved){ const hit = hitAt(e); if (hit){ say(hit); const g = pick.find(p => p.userData.id === hit); if (g) goal = clamp(new T.Vector3().setFromMatrixPosition(g.matrixWorld).x); } } drag = null; stage.classList.remove('drag'); });
+stage.addEventListener('pointerup', e => { if (drag && !moved){ const hit = hitAt(e); if (hit && openPanel(hit)) say(hit); else if (hit && !focus.id){ say(hit); const g = pick.find(p => p.userData.id === hit); if (g) goal = clamp(new T.Vector3().setFromMatrixPosition(g.matrixWorld).x); } } drag = null; stage.classList.remove('drag'); });
 stage.addEventListener('pointerleave', hide);
-stage.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)){ e.preventDefault(); goal = clamp(goal + e.deltaX * .01); } }, { passive: false });
-stage.addEventListener('keydown', e => { if (e.key === 'ArrowLeft'){ goal = clamp(goal - 2.5); e.preventDefault(); } if (e.key === 'ArrowRight'){ goal = clamp(goal + 2.5); e.preventDefault(); } });
-document.getElementById('prev').onclick = () => goal = clamp(goal - 3.5);
-document.getElementById('next').onclick = () => goal = clamp(goal + 3.5);
+stage.addEventListener('wheel', e => { if (!focus.id && Math.abs(e.deltaX) > Math.abs(e.deltaY)){ e.preventDefault(); goal = clamp(goal + e.deltaX * .01); } }, { passive: false });
+stage.addEventListener('keydown', e => { if (focus.id) return; if (e.key === 'ArrowLeft'){ goal = clamp(goal - 2.5); e.preventDefault(); } if (e.key === 'ArrowRight'){ goal = clamp(goal + 2.5); e.preventDefault(); } });
+document.getElementById('prev').onclick = () => { closePanel(); goal = clamp(goal - 3.5); };
+document.getElementById('next').onclick = () => { closePanel(); goal = clamp(goal + 3.5); };
 const sceneEl = stage.closest('.scene'), fullBtn = document.getElementById('full');
 const isFull = () => document.fullscreenElement === sceneEl || sceneEl.classList.contains('full');
 const markFull = () => { const f = isFull(); fullBtn.textContent = f ? 'Exit full screen' : 'Full screen'; fullBtn.setAttribute('aria-pressed', f); resize(); };
@@ -843,6 +922,53 @@ fullBtn.onclick = async () => {
 document.addEventListener('fullscreenchange', markFull);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sceneEl.classList.contains('full')){ sceneEl.classList.remove('full'); document.body.style.overflow = ''; markFull(); } });
 function hide(){ tip.style.opacity = 0; stage.classList.remove('hot'); }
+// ---------- click to expand: the camera moves in on an object and a panel opens over the card ----------
+// Titles and texts live in assets/scene/descriptions.json. The page's own camera position (camX, goal) is never touched,
+// so closing the panel returns to exactly the same view.
+const panelEl = document.getElementById('panel'), pTitle = document.getElementById('panel-title'), pText = document.getElementById('panel-text'), pBack = document.getElementById('panel-back');
+const PANEL_IDS = ['monitor', 'nocountry', 'twbb', 'django', 'fmj', 'starwars', 'superman', 'ms5', 'asm129', 'shelf', 'antiques', 'player', 'alfredo', 'bbb', 'boniver', 'zachbryan'];
+const BOOKS = ['ddia', 'agents', 'meridian', 'bell', 'eden'], INSIDE = ['ddaymap', 'bond', 'note5', 'osborn', 'royaloak', 'tank', 'pocketwatch', 'byte', 'punchcard', 'i4004'], ONTOP = ['fmj', 'starwars', 'superman', 'ms5', 'asm129'];
+const panelFor = id => BOOKS.includes(id) ? 'shelf' : INSIDE.includes(id) ? 'antiques' : PANEL_IDS.includes(id) || id === 'board' ? id : null;
+const focus = { id: null, target: null, k: 0, pos: new T.Vector3(), quat: new T.Quaternion(), fromPos: new T.Vector3(), fromQuat: new T.Quaternion(), move: 1 };
+// where the camera stands to see `target` head-on, filling the part of the card the panel leaves free
+function aim(target){
+  const ids = target === 'antiques' ? ['antiques', ...INSIDE, ...ONTOP] : target === 'shelf' ? ['shelf', ...BOOKS] : [target], gs = pick.filter(p => ids.includes(p.userData.id)), main = gs.find(g => g.userData.id === target);
+  const q = main.getWorldQuaternion(new T.Quaternion()), inv = q.clone().invert(), b = new T.Box3(), v = new T.Vector3();
+  gs.forEach(g => g.traverse(o => { if (o.isMesh && (target !== 'board' || o === boardScr)){ const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyQuaternion(inv)); } }));
+  const size = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); c.z = b.max.z; c.applyQuaternion(q);
+  const w = stage.clientWidth, h = stage.clientHeight, narrow = w < 760, bare = target === 'board', tan = Math.tan(cam.fov*Math.PI/360), asp = w/h;
+  const fw = bare || narrow ? 1 : .62, fh = bare || !narrow ? 1 : .58, pad = bare ? 1.01 : 1.14;
+  const dist = Math.max(.125, size.y*pad/(2*tan*fh), size.x*pad/(2*tan*asp*fw));
+  const f = new T.Vector3(0, 0, 1).applyQuaternion(q); if (!bare && !ONTOP.includes(target)) f.y += target === 'player' ? .55 : target === 'shelf' ? .5 : .1; f.normalize();
+  const m = new T.Matrix4().lookAt(f, new T.Vector3(), new T.Vector3(0, 1, 0)); focus.quat.setFromRotationMatrix(m);
+  focus.pos.copy(c).addScaledVector(f, dist).add(new T.Vector3((1 - fw)*tan*asp*dist, -(1 - fh)*tan*dist, 0).applyQuaternion(focus.quat)); focus.pos.y = Math.max(.12, focus.pos.y);
+}
+function openPanel(hit){
+  const id = panelFor(hit); if (!id) return false;
+  const first = !focus.id; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0; focus.id = id; focus.target = INSIDE.includes(hit) ? hit : id;
+  stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target);
+  const d = (DESC && DESC[id]) || {}; pTitle.textContent = d.title || INFO[id][0]; pText.textContent = d.description || 'Placeholder description';
+  panelEl.classList.toggle('bare', id === 'board'); panelEl.hidden = false; stage.classList.add('open'); hide();
+  if (first){ pBack.focus({ preventScroll: true }); if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); }
+  return true;
+}
+function closePanel(){
+  if (!focus.id) return; focus.id = focus.target = null; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0;
+  panelEl.hidden = true; stage.classList.remove('open'); if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); stage.focus({ preventScroll: true });
+}
+pBack.onclick = closePanel;
+// Esc closes the panel first; only the next Esc leaves full screen
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && focus.id){ e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, true);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) closePanel(); });
+addEventListener('hashchange', closePanel); document.getElementById('roll').addEventListener('click', closePanel, true);
+new ResizeObserver(() => { if (focus.id){ stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target); } }).observe(stage);
+const homeP = new T.Vector3(), homeQ = new T.Quaternion();
+function applyFocus(dt){   // called once a frame, after the normal camera has been placed
+  if (focus.move < 1) focus.move = Math.min(1, focus.move + Math.min(dt, .3)/.9);
+  if (!focus.id && focus.move >= 1) return;
+  const t = focus.move, e = t*t*(3 - 2*t); homeP.copy(focus.id ? focus.pos : cam.position); homeQ.copy(focus.id ? focus.quat : cam.quaternion);
+  cam.position.lerpVectors(focus.fromPos, homeP, e); cam.quaternion.slerpQuaternions(focus.fromQuat, homeQ, e);
+}
 const ray = new T.Raycaster(), ndc = new T.Vector2();
 function hitAt(e){ const r = stage.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(pick, true)[0]; if (!h) return null; let o = h.object; while (o && !o.userData.id) o = o.parent; return o ? o.userData.id : null; }
 
@@ -862,7 +988,7 @@ function frame(){
   WIND.value = t;
   if (!isFinite(goal) || !isFinite(camX)) { goal = 0; camX = 0; }
   camX += (goal - camX) * (calm ? 1 : .08);
-  cam.position.set(camX, 1.55, 6.6); cam.lookAt(camX, 1.05, 0);
+  cam.position.set(camX, 1.55, 6.6); cam.lookAt(camX, 1.05, 0); applyFocus(timer.getDelta());
   sky.position.copy(cam.position);
   if (!calm){
     flameU.t.value = t;

@@ -97,6 +97,14 @@ h1 .per{margin-left:-.06em;letter-spacing:0}
 .hint{position:absolute;left:14px;top:12px;font:15px/1.3 Besley,serif;color:#f3e6cc;background:rgba(43,28,12,.6);padding:6px 10px;pointer-events:none}
 /* still of the campsite (tools/background/make_scene_still.mjs) shown until the live scene is ready, then faded out */
 .load{position:absolute;inset:0;display:grid;place-items:end center;padding-bottom:18px;font:italic 16px Besley,serif;color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.8);background:#2a1b2c url("../assets/scene/campsite-still.webp") 50% 50%/cover no-repeat;transition:opacity .5s ease;z-index:1}.load.out{opacity:0}
+/* click-to-expand panel over the 3D card (js/scene.js): beside the object on a wide card, below it on a narrow one */
+.panel{position:absolute;z-index:2;right:0;top:0;bottom:0;width:38%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:14px;padding:28px;background:rgba(43,28,12,.93);border-left:1px solid var(--rule);color:var(--ink);cursor:default;overflow:auto;font-family:Besley,serif}
+.panel[hidden]{display:none}
+.panel h3{margin:0;font:600 28px/1.25 Besley,serif}.panel p{margin:0;font:17px/1.5 Besley,serif;color:var(--soft)}
+.panel button{min-height:46px;padding:0 22px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:17px/1 Besley,serif;cursor:pointer}.panel button:hover{background:#7a5626}
+.stage.narrow .panel{left:0;top:auto;width:auto;max-height:42%;padding:16px 18px;gap:8px;justify-content:flex-start;border-left:0;border-top:1px solid var(--rule)}.stage.narrow .panel h3{font-size:22px}
+.stage .panel.bare{left:auto;top:auto;right:14px;bottom:14px;width:auto;padding:0;border:0;background:none}.panel.bare h3,.panel.bare p{display:none}
+.stage.open .hint{display:none}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 6px 4px}
 .arrows{display:flex;gap:8px}
 .arrows button{width:46px;height:46px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:22px/1 Besley,serif;cursor:pointer}

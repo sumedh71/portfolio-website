@@ -1,0 +1,18 @@
+{
+  "monitor": { "title": "Small monitor", "description": "Placeholder description" },
+  "nocountry": { "title": "No Country for Old Men (2007)", "description": "Placeholder description" },
+  "twbb": { "title": "There Will Be Blood (2007)", "description": "Placeholder description" },
+  "django": { "title": "Django Unchained (2012)", "description": "Placeholder description" },
+  "fmj": { "title": "Full Metal Jacket (1987)", "description": "Placeholder description" },
+  "starwars": { "title": "Star Wars (1977)", "description": "Placeholder description" },
+  "superman": { "title": "Superman (1978)", "description": "Placeholder description" },
+  "ms5": { "title": "Marvel Spotlight #5 (1972)", "description": "Placeholder description" },
+  "asm129": { "title": "The Amazing Spider-Man #129 (1974)", "description": "Placeholder description" },
+  "shelf": { "title": "Bookshelf", "description": "Placeholder description" },
+  "antiques": { "title": "Antique shelf", "description": "Placeholder description" },
+  "player": { "title": "Record player", "description": "Placeholder description" },
+  "alfredo": { "title": "Alfredo, Freddie Gibbs & The Alchemist", "description": "Placeholder description" },
+  "bbb": { "title": "beerbongs & bentleys, Post Malone", "description": "Placeholder description" },
+  "boniver": { "title": "Bon Iver, Bon Iver", "description": "Placeholder description" },
+  "zachbryan": { "title": "Zach Bryan, Zach Bryan", "description": "Placeholder description" }
+}
