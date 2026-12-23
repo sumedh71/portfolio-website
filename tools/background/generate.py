@@ -820,8 +820,8 @@ def street_cars(k):
     return ''.join(out)
 for ri,(s,items) in enumerate(rowdraw):
     if ri==3: A(f'<rect x="0" y="505" width="1600" height="{yz(s)-505:.1f}" fill="url(#hzT)"/>')
-    if ri==1:
-        wx,wy=pt(-330,.2); A(rim(far_wt(wx,wy,.62,'WATERDOWN')))
+    if ri==2:   # Waterdown water tower: in the block between the second and third streets, clear of the side roads and the McDonald's sign
+        wx,wy=pt(-440,.33); A(rim(far_wt(wx,wy,1.02,'WATERDOWN')))
     items.sort(key=lambda it: -abs(it[0]+it[1]/2))
     for X0,w,kind,meta in items:
         if kind=='tiny':
