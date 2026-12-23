@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.pyc
+.env
+node_modules/
+*.log
+*.tmp
+Thumbs.db
+
+# local only, never in the repo
+README.md
+CLAUDE.md
+.claude/
+.agents/
+skills-lock.json
+.playwright-mcp/
