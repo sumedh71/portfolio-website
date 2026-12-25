@@ -1,5 +1,5 @@
 // Renders assets/farm.svg to the still images the page shows before the live SVG arrives:
-//   assets/farm-poster.webp   2400x1500, under 150 KB (the first thing the page paints)
+//   assets/farm-poster.webp   2000x1250, under 150 KB (the first thing the page paints)
 //   a ~40 px blurred copy, inlined as a data URI in css/styles.css (shows on the very first paint)
 // Run after generate.py:  node tools/background/make_poster.mjs   (from the project folder or this folder)
 // Needs: npm install (in tools/background) for Playwright; uses the installed Chrome, else Playwright's Chromium.
@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const SVG = path.join(ROOT, 'assets', 'farm.svg');
 const OUT = path.join(ROOT, 'assets', 'farm-poster.webp');
 const CSS = path.join(ROOT, 'css', 'styles.css');
-const W = 2400, H = 1500, MAX_BYTES = 150 * 1024, TINY_W = 40;
+const W = 2000, H = 1250, MAX_BYTES = 150 * 1024, TINY_W = 40;
 
 // The page styles the SVG's animated parts (puffs start hidden, walkers placed, etc.), so render it with those rules.
 const css = fs.readFileSync(CSS, 'utf8');

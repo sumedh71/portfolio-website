@@ -13,6 +13,7 @@ def sz(y): return (y-HZ)/K
 def pt(X,s,h=0): return (VPX+X*s, yz(s)-h*s)
 def back(s,D): return 1/(1/s+D/K)
 def poly(pts,fill,extra=''): return f'<path d="M{P(pts)}Z" fill="{fill}"{extra}/>'
+exec(open(os.path.join(HERE,'farm_light.py')).read())
 def text_w(txt,size,fam=SANS,ls=0):  # generous estimate of rendered width (bold faces)
     t=re.sub(r'&[a-z#0-9]+;','M',txt)
     k=.7 if fam==HEAVY else (.64 if fam==SERIF else .6)
@@ -20,9 +21,12 @@ def text_w(txt,size,fam=SANS,ls=0):  # generous estimate of rendered width (bold
 def T(x,y,txt,size,fam=SANS,w=700,a=.75,anchor='middle',ls=0,style='',fill=None,fit=None):
     adj=''
     if fit and text_w(txt,size,fam,ls)>fit: adj=f' textLength="{fit:.1f}" lengthAdjust="spacingAndGlyphs"'
-    return f'<text x="{x:.1f}" y="{y:.1f}" font-family="{fam}" font-size="{size}" font-weight="{w}" fill="{fill or LT(a)}" text-anchor="{anchor}" letter-spacing="{ls}"{adj}{style}>{txt}</text>'
+    glow=halo(x,y-size*.35,(fit or text_w(txt,size,fam,ls))*.72,size*1.5,.42) if a>=.9 and size>=6.5 and anchor=='middle' and not fill else ''
+    return glow+f'<text x="{x:.1f}" y="{y:.1f}" font-family="{fam}" font-size="{size}" font-weight="{w}" fill="{fill or LT(a)}" text-anchor="{anchor}" letter-spacing="{ls}"{adj}{style}>{txt}</text>'
 def lit(): return random.random()<.55
-def rim(x): return f'<g filter="url(#rim)">{x}</g>'
+def rim(x):
+    sh=''.join(re.findall(r'<!--S-->(.*?)<!--/S-->',x)); x=re.sub(r'<!--S-->.*?<!--/S-->','',x)
+    return sh+f'<g filter="url(#{rim_of(x)})">{x}</g>'
 def W_(x,y,w,h,on=None,mull=1,frame=True):
     on=lit() if on is None else on
     s=f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{LT(.33) if on else INK}"/>'
@@ -38,24 +42,28 @@ def siding(x,y,w,h,step=2.2):
 # ======================= BUILDING SYSTEM =======================
 # a building = front elevation drawn in local units (x 0..w, y 0..-h), plus a receding side face and roof in perspective
 def building(X0,s,w,h,D,front,roof='flat',rh=0,sidefill=SIDE,roofill=ROOF,side_extra=None,roof_extra=''):
-    X1=X0+w; sb=back(s,D); out=[]
+    X1=X0+w; sb=back(s,D); out=[box_shadow(X0,X1,s,h+rh*.6)]; near=s>.5
     vis = 'L' if X0>0 else ('R' if X1<0 else None)
     if roof=='flat':
         out.append(poly([pt(X0,s,h),pt(X1,s,h),pt(X1,sb,h),pt(X0,sb,h)],roofill))
         out.append(f'<path d="M{P([pt(X0,s,h),pt(X1,s,h)])}" stroke="{LT(.25)}" stroke-width="{.8*s:.2f}"/>')
+        if near: out.append(poly([pt(X0,s,h),pt(X1,s,h),pt(X1,sb,h),pt(X0,sb,h)],'url(#gT)'))
         out.append(roof_extra)
     elif roof=='side':  # ridge runs left-right, halfway back
         sm=back(s,D/2)
         out.append(poly([pt(X0,s,h),pt(X1,s,h),pt(X1,sm,h+rh),pt(X0,sm,h+rh)],roofill))
         out.append(f'<path d="M{P([pt(X0,sm,h+rh),pt(X1,sm,h+rh)])}" stroke="{LT(.22)}" stroke-width="{.7*s:.2f}"/><path d="M{P([pt(X0,s,h),pt(X1,s,h)])}" stroke="{LT(.3)}" stroke-width="{.8*s:.2f}"/>')
+        if near: out.append(poly([pt(X0,s,h),pt(X1,s,h),pt(X1,sm,h+rh),pt(X0,sm,h+rh)],'url(#gT)'))
         out.append(roof_extra)
     elif roof=='front': # ridge runs into depth
         xm=X0+w/2
         out.append(poly([pt(X0,s,h),pt(xm,s,h+rh),pt(xm,sb,h+rh),pt(X0,sb,h)],roofill))
         out.append(poly([pt(X1,s,h),pt(xm,s,h+rh),pt(xm,sb,h+rh),pt(X1,sb,h)],'#2b1d0d'))
         out.append(f'<path d="M{P([pt(xm,s,h+rh),pt(xm,sb,h+rh)])}" stroke="{LT(.2)}" stroke-width="{.6*s:.2f}"/>')
+        if near: out.append(poly([pt(X0,s,h),pt(xm,s,h+rh),pt(X1,s,h),pt(X1,sb,h),pt(xm,sb,h+rh),pt(X0,sb,h)],'url(#gT)'))
         out.append(roof_extra)
     if vis:
+        if sidefill==SIDE: sidefill=f'url(#sd{vis})'
         Xs = X0 if vis=='L' else X1
         if roof=='side':
             sm=back(s,D/2)
@@ -72,7 +80,10 @@ def building(X0,s,w,h,D,front,roof='flat',rh=0,sidefill=SIDE,roofill=ROOF,side_e
                     d0=(k+.35)/n*D; d1=d0+5
                     sa=back(s,d0); sb2=back(s,d1)
                     out.append(poly([pt(Xs,sa,h0),pt(Xs,sb2,h0),pt(Xs,sb2,h0+8),pt(Xs,sa,h0+8)],LT(.22) if lit() else INK))
-    out.append(f'<g transform="translate({VPX+X0*s:.2f} {yz(s):.2f}) scale({s:.4f})">{front}</g>')
+    skin=(f'<rect y="{-h}" width="{w}" height="{h}" fill="url(#gW)"/>' if near and w>=60 else '')+f'<rect y="{-h}" width="{w}" height="{h}" fill="url(#ao)"/>'
+    glow=halo(w/2,-h*.4,w*.62,h*.75,.3) if '0.33)' in front else ''
+    if '0.34)' in front or '0.35)' in front: glow+=halo(w/2,1.5,w*.5,6,.4)      # shop light spilling on the pavement
+    out.append(f'<g transform="translate({VPX+X0*s:.2f} {yz(s):.2f}) scale({s:.4f})">{front}{skin}{glow}</g>')
     return ''.join(out)
 
 # ---------------- front elevations ----------------
@@ -268,9 +279,8 @@ def grainbin(x,b,s,r=10,h=22):
 # ======================= SCENE =======================
 # sun, sky details
 SX,SY=800,448
-for r,a in ((170,.03),(120,.045),(88,.065)):
-    A(f'<circle cx="{SX}" cy="{SY}" r="{r}" fill="{LT(a)}"/>')
-A(f'<circle class="sun" cx="{SX}" cy="{SY}" r="58" fill="#e6c48a"/><circle cx="{SX}" cy="{SY}" r="58" fill="none" stroke="#f3dcae" stroke-width="2" opacity=".6"/>')
+A(f'<circle cx="{SX}" cy="{SY}" r="240" fill="url(#sunb)"/>')
+A(f'<circle class="sun" cx="{SX}" cy="{SY}" r="58" fill="url(#sund)"/><circle cx="{SX}" cy="{SY}" r="57.5" fill="none" stroke="#f3dcae" stroke-width="1" opacity=".35"/>')
 for y,x0,x1 in ((436,690,930),(458,640,880),(472,760,1010)):
     A(f'<path d="M{x0} {y} H{x1}" stroke="#5d3e1a" stroke-width="2.6" stroke-linecap="round" opacity=".5"/>')
 plane=f'<path d="M-14 0 H10 C13 0 14 -1 14 -1.6 C14 -2.4 12 -2.6 10 -2.6 H-11 L-14 -6 H-16 L-14 -1Z M-2 -1.6 L-7 3 H-5 L2 -1.6Z" fill="{INK}"/>'
@@ -291,7 +301,7 @@ A(f'<g fill="#3d2912">{"".join(cr)}</g>')
 A(f'<path d="M1164 444 h12" stroke="{LT(.4)}" stroke-width=".8"/><path d="M1167 444 v-5 M1172 444 v-4.4" stroke="{INK}" stroke-width="1.6" stroke-linecap="round"/><circle cx="1167" cy="438" r="1" fill="{INK}"/><circle cx="1172" cy="438.6" r="1" fill="{INK}"/>')
 A(f'<path d="M0 {HZ+6} L0 488 C200 482 420 492 600 496 S1000 494 1200 486 1500 482 1600 486 L1600 {HZ+6}Z" fill="#48311a"/>')
 A(f'<g fill="#3a2711" opacity=".85">'+''.join(f'<circle cx="{x}" cy="{489+random.uniform(-2,8):.1f}" r="{random.uniform(3,5.5):.1f}"/>' for x in range(0,1600,5))+'</g>')
-A(f'<path d="M0 {HZ+1} L{P(ridge)} L1600 {HZ+1}Z" fill="url(#hzR)"/>')
+A(f'<path d="M0 490 L{P(ridge)} L1600 490Z" fill="url(#gK)"/><path d="M0 {HZ+1} L{P(ridge)} L1600 {HZ+1}Z" fill="url(#hzR)"/>')
 # faint lattice transmission towers marching along the far ridge (west), with catenary lines; Waterdown water tower
 def far_tower(x,y,k):
     return (f'<g transform="translate({x} {y}) scale({k})" opacity=".55"><path d="M-5 0 L-1.3 -46 L0 -52 L1.3 -46 L5 0" stroke="{INK}" stroke-width=".9" fill="none"/>'
@@ -500,12 +510,13 @@ cells,hd=field_cells([.1,.16,.27,.40,.56,.68,.86],300,3200)
 A(''.join(cells))
 hc=[]
 for X,s0,s1 in hd: hc+=hedge(X,s0,s1)
-A(f'<g fill="#2e1f0d">{"".join(hc)}</g>')
+A(bushes(hc))
+A(f'<rect x="0" y="521" width="1600" height="170" fill="url(#gF)"/>')
 # the town's ground, clustered around Main St
 ss=[.1+.02*i for i in range(39)]
 left=[(800-cluster_hw(s),yz(s)) for s in ss]; right=[(800+cluster_hw(s),yz(s)) for s in reversed(ss)]
 A(f'<path d="M{P(left+right)}Z" fill="#47301a"/>')
-A(f'<g fill="#2e1f0d">'+''.join(f'<circle cx="{x+random.uniform(-3,3):.1f}" cy="{y-3:.1f}" r="{random.uniform(3,6)*sz(y):.1f}"/>' for x,y in left[::1]+right[::1])+'</g>')
+A(bushes([''.join(f'<circle cx="{x+random.uniform(-3,3):.1f}" cy="{y-3:.1f}" r="{random.uniform(3,6)*sz(y):.1f}"/>' for x,y in left[::1]+right[::1])]))
 
 
 
@@ -535,7 +546,7 @@ MAINW=26
 MED=2.6; BAY=12.5; LANE=18.75   # median edge, left-turn bay line, through-lane centre (each side of the centreline)
 def road_band(s,fill='#33230f'):
     y=yz(s); t=st_half(s)
-    return f'<rect x="0" y="{y-t:.1f}" width="1600" height="{2*t:.1f}" fill="{fill}"/><path d="M0 {y-t:.1f} H1600 M0 {y+t:.1f} H1600" stroke="{LT(.2)}" stroke-width="{max(.3,.9*s):.2f}"/>'
+    return f'<rect x="0" y="{y-t:.1f}" width="1600" height="{2*t:.1f}" fill="{fill}"/><path d="M0 {y-t:.1f} H1600 M0 {y+t:.1f} H1600" stroke="{LT(.2)}" stroke-width="{max(.3,.9*s):.2f}"/><path d="M0 {y-t+1.1*s:.1f} H1600 M0 {y+t-1.1*s:.1f} H1600" stroke="{SHADE}" stroke-opacity=".4" stroke-width="{1.6*s:.2f}"/><rect x="0" y="{y-t:.1f}" width="1600" height="{2*t:.1f}" fill="url(#gR)"/>'
 def ns_road(X,w,s0,s1,fill='#33230f'):
     return poly([pt(X-w,s0),pt(X+w,s0),pt(X+w,s1),pt(X-w,s1)],fill)
 
@@ -544,10 +555,17 @@ cs=.455
 def creek():
     y=yz(cs); out=[]
     xs=list(range(-20,1641,16))
-    top=[(x,y-3.2+2.4*math.sin(x/90)) for x in xs]; bot=[(x,y+3.4+2.4*math.sin(x/90)) for x in xs]
-    out.append(f'<path d="M{P(top)} L{P(list(reversed(bot)))}Z" fill="#5d4322"/><path d="M{P(top)}" fill="none" stroke="{SIL}" stroke-width="1.2"/>')
-    out.append(f'<path class="flow" d="M{P([(x,y+.2+2.4*math.sin(x/90)) for x in xs])}" fill="none" stroke="{LT(.4)}" stroke-width=".8" stroke-dasharray="8 22" style="animation-duration:4s"/>')
-    out.append(f'<g fill="#2c1d0c">'+''.join(f'<circle cx="{x:.0f}" cy="{y-4+2.4*math.sin(x/90)+random.uniform(-1,1):.1f}" r="{random.uniform(2.5,4.5):.1f}"/>' for x in range(0,1600,9) if not any(abs(x-(VPX+X*cs))<14 for X in [0]+SIDEX))+'</g>')
+    top=[(x,y-3.2+2.4*math.sin(x/90)) for x in xs]; bot=[(x,y+4.6+2.4*math.sin(x/90)) for x in xs]
+    mid=lambda d: P([(x,y+d+2.4*math.sin(x/90)) for x in xs])
+    out.append(f'<path d="M{P(top)} L{P(list(reversed(bot)))}Z" fill="url(#crk)"/>')
+    # the bank and its bushes mirrored in the water, broken up by the current
+    out.append(f'<path d="M{mid(-.6)}" fill="none" stroke="{SIL}" stroke-opacity=".5" stroke-width="3" stroke-dasharray="7 2 4 3 9 2"/><path d="M{mid(1.3)}" fill="none" stroke="{SIL}" stroke-opacity=".3" stroke-width="1.4" stroke-dasharray="5 6 3 8"/>')
+    # sky light on the ripples, and a faint moving net of caustics in the shallows
+    out.append(f'<path class="flow" d="M{mid(2.2)}" fill="none" stroke="{LT(.42)}" stroke-width=".6" stroke-dasharray="8 6 3 23" style="animation-duration:6s"/>')
+    net=lambda a,q: ''.join(f'M{x:.0f} {y+a+2.4*math.sin(x/90):.1f}q2 {q} 4 0t4 0t4 0' for x in range(0,1600,16))
+    out.append(f'<path class="sway2" d="{net(2.6,1.5)}" fill="none" stroke="{LT(.3)}" stroke-width=".45" stroke-dasharray="6 4" style="animation-duration:2.6s"/><path class="sway2" d="{net(3.5,-1.3)}" fill="none" stroke="{LT(.24)}" stroke-width=".4" stroke-dasharray="5 3" style="animation-duration:3.7s;animation-direction:alternate-reverse"/>')
+    out.append(f'<path d="M{P(bot)}" fill="none" stroke="{SHADE}" stroke-opacity=".5" stroke-width=".9"/>')
+    out.append(bushes([''.join(f'<circle cx="{x:.0f}" cy="{y-4+2.4*math.sin(x/90)+random.uniform(-1,1):.1f}" r="{random.uniform(2.5,4.5):.1f}"/>' for x in range(0,1600,9) if not any(abs(x-(VPX+X*cs))<14 for X in [0]+SIDEX))]))
     return ''.join(out)
 
 # --- building lots generator for each block row ---
@@ -587,15 +605,20 @@ def yard(X0,s,w):
     if random.random()<.45:
         x,y=pt(X0-2,s); out.append(f'<g transform="translate({x:.1f} {y+4*s:.1f}) scale({s:.3f})"><path d="M0 0 V-9" stroke="{INK}" stroke-width="1"/><rect x="-2.4" y="-12" width="5" height="3.4" rx="1.2" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".3"/></g>')
     return ''.join(out)
+def canopy(x,s,r):   # sun through the thin edge of the crown, and (close up) a scatter of lit leaves
+    c=lambda cx,cy,q: f'M{cx-q:.1f} {cy:.1f}a{q:.1f} {q:.1f} 0 1 1 {2*q:.1f} 0a{q:.1f} {q:.1f} 0 1 1 {-2*q:.1f} 0'
+    g=f'<path fill-rule="nonzero" d="{c(0,-r*1.6,r)}{c(-r*.6,-r*1.2,r*.7)}{c(r*.6,-r*1.25,r*.72)}" fill="{leafy(x,r)}"/>'
+    if s>.8: g+='<path d="'+''.join(f'M{r*q*math.cos(a):.1f} {-r*1.5+r*q*.95*math.sin(a):.1f}h.1' for q,a in ((LR.uniform(.3,1),LR.uniform(0,6.28)) for _ in range(16)))+f'" stroke="#a8763a" stroke-opacity=".3" stroke-width="{r*.1:.2f}" stroke-linecap="round"/>'
+    return g
 def tree(X,s,r,kind=None):
     x,y=pt(X,s); kind=kind or random.choice(('maple','maple','spruce','oak'))
     if kind=='spruce':
-        g=f'<path d="M0 {-r*2.6:.1f} L{r*.7:.1f} -3 H{-r*.7:.1f}Z" fill="#2a1b0b"/><path d="M0 {-r*1.8:.1f} l{r*.5:.1f} {r*.5:.1f} M0 {-r*1.2:.1f} l{-r*.55:.1f} {r*.55:.1f}" stroke="{LT(.06)}" stroke-width=".6"/><path d="M0 -3 V0" stroke="{INK}" stroke-width="1.6"/>'
+        g=f'<path d="M0 {-r*2.6:.1f} L{r*.7:.1f} -3 H{-r*.7:.1f}Z" fill="{leafy(x,r)}"/><path d="M0 {-r*1.8:.1f} l{r*.5:.1f} {r*.5:.1f} M0 {-r*1.2:.1f} l{-r*.55:.1f} {r*.55:.1f}" stroke="{LT(.06)}" stroke-width=".6"/><path d="M0 -3 V0" stroke="{INK}" stroke-width="1.6"/>'
     else:
-        g=(f'<path d="M-1.2 0 L-.8 {-r:.1f} H.8 L1.2 0Z" fill="{INK}"/><g'+(f' class="sway" style="animation-duration:{random.uniform(5,8):.1f}s"' if s>.6 else '')+'>'
-           f'<circle cx="0" cy="{-r*1.6:.1f}" r="{r:.1f}" fill="#2c1d0c"/><circle cx="{-r*.6:.1f}" cy="{-r*1.2:.1f}" r="{r*.7:.1f}" fill="#2c1d0c"/><circle cx="{r*.6:.1f}" cy="{-r*1.25:.1f}" r="{r*.72:.1f}" fill="#2c1d0c"/>'
-           f'<circle cx="{-r*.3:.1f}" cy="{-r*2:.1f}" r="{r*.45:.1f}" fill="{LT(.05)}"/></g>')
-    return f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{g}</g>'
+        dur=random.uniform(5,8) if s>.6 else 0      # only near trees sway: further off it is less than a pixel
+        g=(f'<path d="M-1.2 0 L-.8 {-r:.1f} H.8 L1.2 0Z" fill="{INK}"/><g'+(f' class="sway" style="animation-duration:{dur:.1f}s"' if s>1 else '')+'>'
+           f'{canopy(x,s,r)}</g>')
+    return f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{tree_shadow(X,s,r)}{g}</g>'
 
 # ---- car sprites ----
 def car_front(kind='sedan',rear=False): return f'<g transform="scale({FC})">{_car_front(kind,rear)}</g>'
@@ -607,7 +630,7 @@ def _car_front(kind='sedan',rear=False):
     g.append(f'<path d="{body}" fill="{random.choice((SIL,DARK,INK,"#4a3217"))}"/>')
     g.append(f'<path d="M{-hw*.66:.1f} {-h*.93:.1f} H{hw*.66:.1f} L{hw*.82:.1f} {-h*.58:.1f} H{-hw*.82:.1f}Z" fill="{LT(.2)}"/>')
     if not rear:
-        g.append(f'<rect x="{-hw+1.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/><rect x="{hw-6.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/>')
+        g.append(halo(0,-h*.4,hw+6,8,.8)); g.append(f'<rect x="{-hw+1.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/><rect x="{hw-6.5}" y="{-h*.44:.1f}" width="5" height="2.4" fill="{LT(.9)}"/>')
         g.append(f'<rect x="{-hw*.45:.1f}" y="{-h*.44:.1f}" width="{hw*.9:.1f}" height="3.4" fill="{INK}"/><path d="M{-hw*.45:.1f} {-h*.44+1.1:.1f} h{hw*.9:.1f} M{-hw*.45:.1f} {-h*.44+2.2:.1f} h{hw*.9:.1f}" stroke="{LT(.25)}" stroke-width=".35"/>')
     else:
         g.append(f'<rect class="brk" x="{-hw+1}" y="{-h*.46:.1f}" width="5.6" height="2.8" fill="{LT(.55)}"/><rect class="brk" x="{hw-6.6}" y="{-h*.46:.1f}" width="5.6" height="2.8" fill="{LT(.55)}"/>')
@@ -621,7 +644,7 @@ def wheel(cx,cy,r):
     sp=' '.join(f'M{cx} {cy} L{cx+r*.6*math.cos(math.radians(a)):.2f} {cy+r*.6*math.sin(math.radians(a)):.2f}' for a in range(0,360,72))
     return f'<g class="whl"><circle cx="{cx}" cy="{cy}" r="{r}" fill="{INK}"/><circle cx="{cx}" cy="{cy}" r="{r*.62:.2f}" fill="{SIL}" stroke="{LT(.35)}" stroke-width=".5"/><path d="{sp}" stroke="{LT(.35)}" stroke-width=".6"/></g>'
 def lights(fx,fy,rx,ry):
-    return f'<rect x="{fx-2.4}" y="{fy}" width="2.4" height="2" fill="{LT(.9)}"/><rect x="{rx}" y="{ry}" width="1.8" height="2.4" fill="{LT(.5)}"/>'
+    return halo(fx-1,fy+1,9,6,.8)+halo(rx+1,ry+1,5,4,.4)+f'<rect x="{fx-2.4}" y="{fy}" width="2.4" height="2" fill="{LT(.9)}"/><rect x="{rx}" y="{ry}" width="1.8" height="2.4" fill="{LT(.5)}"/>'
 VS=.5; FC=.4   # side-view and head-on car sprites, relative to the old oversize sprites
 def side(kind): return f'<g transform="scale({VS})">{_side(kind)}</g>'
 def _side(kind):
@@ -740,7 +763,7 @@ WB_Y,EB_Y=R0+22,R1-3
 DRAWN=STREETS[:4]   # the big-box row fronts onto its parking lot, not a fifth street
 for s in DRAWN: A(road_band(s))
 for X in SIDEX: A(ns_road(X,10,.12,.86))
-A(ns_road(0,MAINW,.1,2.6,'#2e2010'))
+A(ns_road(0,MAINW,.1,2.6,'#2e2010')); A(ns_road(0,MAINW,.1,.86,'url(#gR)')); A(ns_road(0,MAINW,.1,.86,'url(#road)'))
 A(creek())
 rowbase=[.12]+[s-st_half(s)/K-.012 for s in STREETS[1:]]
 # named places, set back from the farms: heritage downtown deep in town, the big stores mid-town
@@ -923,11 +946,11 @@ for side_ in (-1,1):
     X0,X1=(-hw/sw,-MAINW-14) if side_<0 else (MAINW+14,hw/sw)
     a_=pt(X0,sw); b_=pt(X1,sw)
     for x in [a_[0]+20+k*58 for k in range(int((b_[0]-a_[0]-20)/58)+1)]:
-        A(f'<path d="M{x:.1f} {a_[1]-4:.1f} V{a_[1]-34:.1f} q0 -3 6 -3 h4" stroke="{INK}" stroke-width="1" fill="none"/><path d="M{x+8:.1f} {a_[1]-38:.1f} h6 l-1 2 h-4z" fill="{INK}"/><path d="M{x+9:.1f} {a_[1]-35.6:.1f} h4" stroke="{LT(.75)}" stroke-width=".9"/>')
+        A(f'<path d="M{x:.1f} {a_[1]-4:.1f} V{a_[1]-34:.1f} q0 -3 6 -3 h4" stroke="{INK}" stroke-width="1" fill="none"/><path d="M{x+8:.1f} {a_[1]-38:.1f} h6 l-1 2 h-4z" fill="{INK}"/><path d="M{x+9:.1f} {a_[1]-35.6:.1f} h4" stroke="{LT(.75)}" stroke-width=".9"/>'+halo(x+11,a_[1]-35.4,9)+halo(x+11,a_[1]-1,15,4,.45))
     A(f'<rect x="{a_[0]:.1f}" y="{a_[1]-19*sw:.1f}" width="{b_[0]-a_[0]:.1f}" height="{19*sw:.1f}" fill="#5a4222"/>')
     A('<path d="'+' '.join(f'M{x:.1f} {a_[1]-20*sw:.1f} v{20*sw:.1f}' for x in [a_[0]+k*17 for k in range(int((b_[0]-a_[0])/17)+1)])+f'" stroke="{SIL}" stroke-width="1.6"/>')
     A(f'<path d="M{a_[0]:.1f} {a_[1]-19*sw:.1f} H{b_[0]:.1f} M{a_[0]:.1f} {a_[1]-12.5*sw:.1f} H{b_[0]:.1f} M{a_[0]:.1f} {a_[1]-6*sw:.1f} H{b_[0]:.1f}" stroke="{LT(.16)}" stroke-width=".6"/>')
-    A('<g fill="#2e1f0d">'+''.join(f'<circle cx="{x:.1f}" cy="{a_[1]-1:.1f}" r="{random.uniform(2,3.6):.1f}"/>' for x in [a_[0]+k*5 for k in range(int((b_[0]-a_[0])/5))] if random.random()<.6)+'</g>')
+    A(bushes([''.join(f'<circle cx="{x:.1f}" cy="{a_[1]-1:.1f}" r="{random.uniform(2,3.6):.1f}"/>' for x in [a_[0]+k*5 for k in range(int((b_[0]-a_[0])/5))] if random.random()<.6)]))
 for X in range(-1400,1400,60):
     x,_=pt(X,.87)
     if abs(x-800)<cluster_hw(.87): continue
@@ -939,10 +962,11 @@ A(f'<g transform="translate({x:.1f} {y:.1f}) scale(.9)"><path d="M-22 0 V-12 M22
 A(f'<rect x="0" y="{R1}" width="1600" height="{1000-R1}" fill="#402b14"/>')
 cells,hd=field_cells([1.16,1.45,1.9,2.7],240,1500)
 A(''.join(cells))
-A(f'<g fill="#2e1f0d">'+''.join(sum([[f'<circle cx="{pt(X,1/(1/s0+(1/s1-1/s0)*k/22))[0]:.1f}" cy="{pt(X,1/(1/s0+(1/s1-1/s0)*k/22))[1]-5*s0:.1f}" r="{random.uniform(3,4.5)*(1/(1/s0+(1/s1-1/s0)*k/22)):.1f}"/>' for k in range(23)] for X,s0,s1 in hd if abs(X)>80 and s1<1.5],[]))+'</g>')
+A(bushes([''.join(sum([[f'<circle cx="{pt(X,1/(1/s0+(1/s1-1/s0)*k/22))[0]:.1f}" cy="{pt(X,1/(1/s0+(1/s1-1/s0)*k/22))[1]-5*s0:.1f}" r="{random.uniform(3,4.5)*(1/(1/s0+(1/s1-1/s0)*k/22)):.1f}"/>' for k in range(23)] for X,s0,s1 in hd if abs(X)>80 and s1<1.5],[]))]))
+A(f'<rect x="0" y="{R1}" width="1600" height="{1000-R1}" fill="url(#gF)"/>')
 A(f'<rect x="0" y="{R1}" width="1600" height="7" fill="#4a3318"/>')
 A(f'<path d="'+' '.join(f'M{random.uniform(0,1600):.0f} {random.uniform(R1+1,R1+6):.1f} h1.2' for _ in range(240))+f'" stroke="{LT(.2)}" stroke-width="1"/>')
-A(poly([pt(-MAINW,hwy_s1),pt(MAINW,hwy_s1),pt(MAINW,2.7),pt(-MAINW,2.7)],'#2e2010'))
+A(poly([pt(-MAINW,hwy_s1),pt(MAINW,hwy_s1),pt(MAINW,2.7),pt(-MAINW,2.7)],'#2e2010')); A(ns_road(0,MAINW,hwy_s1,2.7,'url(#gR)'))
 A(f'<path d="M{P([pt(-.6,hwy_s1+.07),pt(-.6,2.7)])} M{P([pt(.6,hwy_s1+.07),pt(.6,2.7)])}" stroke="{LT(.5)}" stroke-width=".7"/><path d="M{P([pt(-MAINW+1,hwy_s1+.06),pt(-MAINW+1,2.7)])} M{P([pt(MAINW-1,hwy_s1+.06),pt(MAINW-1,2.7)])}" stroke="{LT(.32)}" stroke-width=".7"/>')
 for s0,s1 in ((hwy_s1+.012,hwy_s1+.06),):
     for k in range(9):
@@ -953,11 +977,13 @@ A(f'<path d="M{P([pt(-MAINW-4,1.1),pt(-MAINW-4,2.7)])} M{P([pt(MAINW+4,1.1),pt(M
 
 # the highway itself
 A(f'<rect x="0" y="{R0}" width="1600" height="{R1-R0}" fill="#2e2010"/>')
+A(f'<rect x="0" y="{R0}" width="1600" height="{R1-R0}" fill="url(#gR)"/><path d="M0 {R0+.8} H1600 M0 {R1-.6} H1600" stroke="{SHADE}" stroke-opacity=".5" stroke-width="2"/>')
+A(f'<ellipse cx="800" cy="{R0+6}" rx="620" ry="5" fill="url(#wet)"/><ellipse cx="800" cy="{R1-6}" rx="720" ry="6" fill="url(#wet)"/>')   # damp edges catching the low sun
 A(f'<path d="M0 {R0+2} H1600 M0 {R1-2} H1600" stroke="{LT(.5)}" stroke-width="1"/>')
 xL,_=pt(-MAINW,1); xR,_=pt(MAINW,1)
 A(f'<path d="M0 {(R0+R1)/2-1} H{xL-20:.0f} M{xR+20:.0f} {(R0+R1)/2-1} H1600 M0 {(R0+R1)/2+1} H{xL-20:.0f} M{xR+20:.0f} {(R0+R1)/2+1} H1600" stroke="{LT(.55)}" stroke-width=".8"/>')
 # main crossroad continues through + crosswalks + stop bars
-A(poly([pt(-MAINW,hwy_s0),pt(MAINW,hwy_s0),pt(MAINW,hwy_s1),pt(-MAINW,hwy_s1)],'#2e2010'))
+A(poly([pt(-MAINW,hwy_s0),pt(MAINW,hwy_s0),pt(MAINW,hwy_s1),pt(-MAINW,hwy_s1)],'#2e2010')); A(ns_road(0,MAINW,hwy_s0,hwy_s1,'url(#gR)'))
 for s0,s1 in ((hwy_s0-.05,hwy_s0-.012),(hwy_s1+.012,hwy_s1+.06)):
     for k in range(9):
         X=-MAINW+3+k*5.6
@@ -1019,6 +1045,7 @@ A(f'<path d="M{xL-180:.0f} {yc+8} H{xL-16:.0f} M{xR+16:.0f} {yc-8} H{xR+180:.0f}
 for x0,y0,d in ((xL-60,yc+4,1),(xR+60,yc-4,-1)):
     A(f'<g transform="translate({x0:.0f} {y0}) scale({d} {.5*d})"><path d="M-10 0 H6 M2 -4 L6 0 L2 4 M-2 0 V-8" stroke="{LT(.45)}" stroke-width="1.4" fill="none"/></g>')
 
+SH=[]; SF=[]
 # ---- traffic signals (SMIL, shared 24 s cycle) ----
 # Highway: green 0-12, amber 12-14, red 14-24.  Crossroad: red 0-14, green 14-22, amber 22-24.
 def lamp(cx,cy,r,on):  # on = list of (t0,t1) intervals lit within CYC
@@ -1028,7 +1055,9 @@ def lamp(cx,cy,r,on):  # on = list of (t0,t1) intervals lit within CYC
         if t>=CYC: continue
         v=any(a<=t<b for a,b in on)
         vals.append((t,LT(.95) if v else '#1a1108'))
-    return f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{vals[0][1]}"><animate attributeName="fill" begin="0s" dur="{CYC}s" repeatCount="indefinite" calcMode="discrete" keyTimes="{kt([t for t,_ in vals],CYC)}" values="{";".join(v for _,v in vals)}"/></circle>'
+    on_=[(t_,int(v!='#1a1108')) for t_,v in vals]
+    glow=f'<circle cx="{cx}" cy="{cy}" r="{r*4.2:.1f}" fill="url(#gl)" opacity="{on_[0][1]}"><animate attributeName="opacity" begin="0s" dur="{CYC}s" repeatCount="indefinite" calcMode="discrete" keyTimes="{kt([t_ for t_,_ in on_],CYC)}" values="{";".join(str(v) for _,v in on_)}"/></circle>'
+    return glow+f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{vals[0][1]}"><animate attributeName="fill" begin="0s" dur="{CYC}s" repeatCount="indefinite" calcMode="discrete" keyTimes="{kt([t for t,_ in vals],CYC)}" values="{";".join(v for _,v in vals)}"/></circle>'
 def signal_head(x,y,s,phase):  # phase 'hwy' or 'cross'; face seen head-on
     on = {'hwy':[(14,24)],'cross':[(0,14)]}[phase], {'hwy':[(12,14)],'cross':[(22,24)]}[phase], {'hwy':[(0,12)],'cross':[(14,22)]}[phase]
     g=f'<rect x="-3.4" y="-1" width="6.8" height="20" rx="1.4" fill="{INK}" stroke="{LT(.3)}" stroke-width=".4"/>'
@@ -1047,9 +1076,10 @@ def signal_profile(x,y,s,phase,face):  # side-on head for the highway; visors po
     return f'<g transform="translate({x:.1f} {y:.1f}) scale({s:.3f})">{g}</g>'
 # far-right mast: heads hang over the northbound lanes and face us (northbound drivers look at them)
 # near-left mast: heads hang over the southbound lanes and face away from us
+A('@@SH@@')
 A('@@L1@@')
 for X,s_,arm,heads,facing in ((MAINW+6,hwy_s0-.02,-1,(LANE,BAYX),True),(-MAINW-6,hwy_s1+.03,1,(-LANE,-BAYX),False)):
-    x,y=pt(X,s_); L=48
+    x,y=pt(X,s_); L=48; SH.append(pole_shadow(x,y,2.6*s_,64))
     if not facing: A('@@H@@')
     A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s_:.3f})"><path d="M0 0 V-64 H{arm*L}" stroke="{INK}" stroke-width="2.2" fill="none"/><path d="M0 -58 L{arm*16} -64" stroke="{INK}" stroke-width="1"/><rect x="-2.4" y="-30" width="4.8" height="7" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".3"/><path d="M-1.4 -27 l1.4 -2 l1.4 2 M0 -29 v4" stroke="{LT(.7)}" stroke-width=".5" fill="none"/></g>')
     for Xh in heads:
@@ -1065,7 +1095,7 @@ def hwy_shield(x,b,s=1):
     g=(f'<path d="M0 0 V-30" stroke="{INK}" stroke-width="1.6"/><path d="M-11 -44 h22 v12 c0 6 -6 10 -11 12 c-5 -2 -11 -6 -11 -12z" fill="{LT(.75)}" stroke="{INK}" stroke-width=".8"/>'
        f'<path d="M-7 -48 l2 4 l5 -3 l5 3 l2 -4 l-3 -1 l-4 1.6 l-4 -1.6z" fill="{LT(.75)}" stroke="{INK}" stroke-width=".6"/>'+T(0,-30,'6',13,SERIF,800,fill=INK)+T(0,-44.6,"KING'S HIGHWAY",2.2,SANS,700,fill=INK,fit=19))
     return f'<g transform="translate({x} {b}) scale({s})">{g}</g>'
-A(hwy_shield(545,R1+34)); A(hwy_shield(1430,R1+34))
+SF.extend(pole_shadow(x_,y_,w_,h_,.7) for x_,y_,w_,h_ in ((545,R1+34,9,30),(1430,R1+34,9,30),(1309,R1+44,46,30),(180,R1+30,12,26))); A(hwy_shield(545,R1+34)); A(hwy_shield(1430,R1+34))
 A(f'<path d="M1288 {R1+44} V{R1+20} M1330 {R1+44} V{R1+20}" stroke="{INK}" stroke-width="1.6"/><rect x="1280" y="{R1-2}" width="58" height="25" fill="{SIGN}" stroke="{LT(.5)}" stroke-width=".8"/>'
   +T(1285,R1+8,'Waterdown',6.2,SANS,700,.85,'start',fit=36)+T(1333,R1+8,'2',6.2,SANS,700,.85,'end')+T(1285,R1+18,'Hamilton',6.2,SANS,700,.85,'start',fit=36)+T(1333,R1+18,'15',6.2,SANS,700,.85,'end'))
 A(f'<path d="M180 {R1+30} V{R1+12}" stroke="{INK}" stroke-width="1.4"/><rect x="171" y="{R1-10}" width="18" height="22" fill="{LT(.7)}" stroke="{INK}" stroke-width=".7"/>'+T(180,R1-4,'MAXIMUM',2.8,SANS,800,fill=INK)+T(180,R1+8.4,'80',10,SANS,800,fill=INK))
@@ -1075,6 +1105,7 @@ wires=[]
 for i,px in enumerate(poles):
     if abs(px-800)<60: continue
     A(f'<path d="M{px+(1 if px<800 else -1)*.9} {R0-4} V{R0-73}" stroke="{LT(.32)}" stroke-width=".5"/>')
+    SH.append(pole_shadow(px,R0-2,2.6,84))
     A(f'<path d="M{px} {R0-2} V{R0-74}" stroke="{INK}" stroke-width="2.4"/><path d="M{px-12} {R0-68} H{px+12} M{px-8} {R0-60} H{px+8}" stroke="{INK}" stroke-width="1.6"/><path d="M{px-11} {R0-68} v-3 M{px} {R0-68} v-3 M{px+11} {R0-68} v-3" stroke="{LT(.45)}" stroke-width="1"/><rect x="{px+2}" y="{R0-56}" width="6" height="8" rx="1.5" fill="{SIL}"/>')
 A(''.join(f'<path d="M{px} {R0-66} L{px+26} {R0-2}" stroke="{INK}" stroke-width=".6"/><rect x="{px+24}" y="{R0-3}" width="4" height="2" fill="{INK}"/><path d="M{px-2} {R0-56} h-6 v9 h6" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".4"/>' for k,px in enumerate(poles) if abs(px-800)>=60 and k%2==0))
 for i in range(len(poles)-1):
@@ -1087,7 +1118,7 @@ A(''.join(f'<circle cx="{px+dx}" cy="{R0-71.4}" r="1.3" fill="{LT(.6)}" stroke="
 TOWNP=[round(rowbase[i]+.004,3) for i in (1,2,3,4)]+[.75]   # just in front of each row of building fronts
 for s_ in TOWNP+[1.4,1.85,2.4]:
     for X in (-MAINW-12,MAINW+12):
-        x,y=pt(X,s_); d=-1 if X<0 else 1
+        x,y=pt(X,s_); d=-1 if X<0 else 1; (SH if s_<1.2 else SF).append(pole_shadow(x,y,2.6*s_,74))
         extra=(f'<rect x="{-d*2-2.5}" y="-58" width="5" height="9" rx="1.6" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".4"/>' if s_ in (TOWNP[1],TOWNP[3],1.4,2.4) else '')
         extra+=(f'<path d="M0 -66 L{d*22} 0" stroke="{INK}" stroke-width=".5"/><rect x="{d*22-1.5}" y="-1" width="3" height="2" fill="{INK}"/>' if s_ in (TOWNP[2],TOWNP[4],1.85) else '')
         A(f'<g transform="translate({x:.1f} {y:.1f}) scale({s_:.3f})" filter="url(#rim)"><path d="M0 0 V-74" stroke="{INK}" stroke-width="2.4"/><path d="M-10 -68 H10" stroke="{INK}" stroke-width="1.6"/>'+''.join(f'<circle cx="{xx}" cy="-70" r="1.2" fill="{LT(.6)}" stroke="{INK}" stroke-width=".3"/>' for xx in (-9,0,9))+extra+'</g>')
@@ -1220,12 +1251,14 @@ yA,yB=yz(RS0),yz(RS1)
 A(f'<path d="'+' '.join(f'M0 {yA+(yB-yA)*k/5+random.uniform(-.5,.5):.1f} H1600' for k in range(1,5))+f'" stroke="{SIL}" stroke-width=".7" stroke-opacity=".7"/>')
 A(f'<path d="'+' '.join(f'M{random.uniform(0,1600):.0f} {yA+(yB-yA)*random.uniform(0,.8):.1f} v{random.uniform(2,4):.1f}' for _ in range(220))+f'" stroke="{SIL}" stroke-width=".6"/>')
 for a_,b_ in GAPS: A(poly([pt(a_,RS0),pt(b_,RS0),pt(b_,RS1),pt(a_,RS1)],'#402b14' if abs(a_)>40 else '#2e2010'))
-A(f'<g fill="#2b1d0c">{"".join(trees_)}</g>')
+A(bushes(trees_))
+A(f'<path d="{" ".join(ridge)}" fill="url(#gK)"/>')
+A(ns_road(0,MAINW+4,RS0,RS1,'url(#gR)')); A('@@SF@@')
 # rock-cut walls either side of the road
 for X in (-MAINW-4,MAINW+4):
     a_=pt(X,RS0-.02); b_=pt(X,RS1+.03); d=-1 if X<0 else 1
     if X>0: A('@@L3@@')   # cars on the near stretch of the crossroad, in front of the ridge cut
-    A(f'<path d="M{a_[0]:.1f} {a_[1]:.1f} L{b_[0]:.1f} {b_[1]:.1f} L{b_[0]+d*10:.1f} {b_[1]-12:.1f} L{a_[0]+d*8:.1f} {a_[1]-12:.1f}Z" fill="#6a4e29"/><path d="M{a_[0]+d*2:.1f} {a_[1]-4:.1f} L{b_[0]+d*2:.1f} {b_[1]-4:.1f} M{a_[0]+d*5:.1f} {a_[1]-8:.1f} L{b_[0]+d*6:.1f} {b_[1]-8:.1f}" stroke="{SIL}" stroke-width=".6"/>')
+    A(f'<path d="M{a_[0]:.1f} {a_[1]:.1f} L{b_[0]:.1f} {b_[1]:.1f} L{b_[0]+d*10:.1f} {b_[1]-12:.1f} L{a_[0]+d*8:.1f} {a_[1]-12:.1f}Z" fill="#6a4e29"/><path d="M{a_[0]:.1f} {a_[1]:.1f} L{b_[0]:.1f} {b_[1]:.1f} L{b_[0]+d*10:.1f} {b_[1]-12:.1f} L{a_[0]+d*8:.1f} {a_[1]-12:.1f}Z" fill="url(#gK)"/><path d="M{a_[0]+d*2:.1f} {a_[1]-4:.1f} L{b_[0]+d*2:.1f} {b_[1]-4:.1f} M{a_[0]+d*5:.1f} {a_[1]-8:.1f} L{b_[0]+d*6:.1f} {b_[1]-8:.1f}" stroke="{SIL}" stroke-width=".6"/>')
 
 ES=1.27
 # produce stand
@@ -1302,11 +1335,12 @@ A(rods+f'<path d="M{pt(-462,back(FS,13),64)[0]:.1f} {pt(-462,back(FS,13),64)[1]-
 q=[pt(-449,FS+.004,16),pt(-432,FS+.004,16),pt(-422,FS+.09,0),pt(-459,FS+.09,0)]
 A(poly(q,'#4f361a'))
 # concrete stave silo with feed pipe
-x,y=pt(-366,FS-.02)
+x,y=pt(-366,FS-.02); A(pole_shadow(x,y,20*FS*.95,92))
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale({FS*.95:.3f})" filter="url(#rim)"><rect x="-10" y="-92" width="20" height="92" fill="#6a5230"/><path d="'+' '.join(f'M-10 {-yy} h20' for yy in range(4,92,4))+f'" stroke="{SIL}" stroke-width=".45"/>'
   f'<path d="M-10 -92 C-10 -102 10 -102 10 -92Z" fill="#5a4626"/><rect x="-10" y="-92" width="6" height="92" fill="{LT(.06)}"/><path d="'+' '.join(f'M-10 {-yy} h20' for yy in range(8,92,10))+f'" stroke="{INK}" stroke-width="1"/><path d="M5.4 -4 V-94 M9 -4 V-94" stroke="{INK}" stroke-width=".7"/><path d="'+' '.join(f'M5.4 {-yy} h3.6' for yy in range(6,94,3))+f'" stroke="{INK}" stroke-width=".35"/><path d="'+' '.join(f'M4.4 {-yy} a2.6 2.6 0 0 1 5.6 0' for yy in range(30,94,6))+f'" stroke="{INK}" stroke-width=".4" fill="none"/><path d="M0 -100 C0 -110 -30 -104 -46 -58" stroke="{INK}" stroke-width="1.8" fill="none"/></g>')
 # Quonset hut: arched ribs stepped back in depth
 X0,w_,D=-300,44,30
+A(box_shadow(X0,X0+w_,FS,20))
 for k in range(9,-1,-1):
     sk=back(FS,D*k/9); xc,yc=pt(X0+w_/2,sk); r=w_/2*sk
     fill='#5a4222' if k else '#4f3a1e'
@@ -1319,7 +1353,8 @@ x,y=pt(-245,FS+.06)
 A(f'<g transform="translate({x:.1f} {y:.1f}) scale({FS*.9:.3f})"><rect x="-40" y="-10" width="60" height="3" fill="{SIL}"/><path d="M20 -10 L28 -16 H34 V-12" stroke="{SIL}" stroke-width="2" fill="none"/><path d="M-40 -7 h60" stroke="{LT(.3)}" stroke-width=".6"/>'+wheel(-28,-4,3.6)+wheel(-18,-4,3.6)+'</g>')
 x,b=pt(-395,FS+.07); A(f'<g transform="translate({x:.1f} {b:.1f}) scale({(FS+.07)*1.1:.3f})">{side("pickup")}</g>')
 # cedar windbreak behind the paddock
-A(''.join(f'<g transform="translate({pt(X,1.62)[0]:.1f} {pt(X,1.62)[1]:.1f}) scale(1.6)"><path d="M0 -26 C4 -18 5 -8 4 0 H-4 C-5 -8 -4 -18 0 -26Z" fill="#2a1b0b"/><path d="M0 -22 l2 3 M0 -16 l-2 3 M0 -10 l2 3" stroke="{LT(.07)}" stroke-width=".6"/></g>' for X in range(110,430,13)))
+A(''.join(pole_shadow(*pt(X,1.62),13,24,.7) for X in range(110,430,13)))
+A(''.join(f'<g transform="translate({pt(X,1.62)[0]:.1f} {pt(X,1.62)[1]:.1f}) scale(1.6)"><path d="M0 -26 C4 -18 5 -8 4 0 H-4 C-5 -8 -4 -18 0 -26Z" fill="url(#lfR)"/><path d="M0 -22 l2 3 M0 -16 l-2 3 M0 -10 l2 3" stroke="{LT(.07)}" stroke-width=".6"/></g>' for X in range(110,430,13)))
 # horse stable + silo + old bungalow with the long driveway
 STALL=lambda k: 6+k*14
 def stall_horse(k,coat,mane,blaze,facing):
@@ -1332,11 +1367,11 @@ A(building(282,1.64,90,20,16,f'<rect x="0" y="-20" width="90" height="20" fill="
   roof_extra=f'<path d="'+' '.join(f'M{P([pt(X,1.64,20),pt(X,back(1.64,8),28)])}' for X in range(285,372,5))+f'" stroke="{LT(.09)}" stroke-width=".7"/>'))   # standing-seam metal roof
 # round bales, wrapped bales, square stack
 for X,s_ in ((-200,1.62),(-170,1.66),(-140,1.6)):
-    x,y=pt(X,s_); k=s_*.9
+    x,y=pt(X,s_); k=s_*.9; A(pole_shadow(x-2*k,y,24*k,18))
     A(f'<g transform="translate({x:.1f} {y:.1f}) scale({k:.3f})"><rect x="-13" y="-18" width="20" height="18" fill="#4f3519"/><ellipse cx="7" cy="-9" rx="6" ry="9" fill="{WOOL}"/><ellipse cx="7" cy="-9" rx="4" ry="6" fill="none" stroke="{SIL}" stroke-width=".7"/><ellipse cx="7" cy="-9" rx="1.8" ry="2.8" fill="none" stroke="{SIL}" stroke-width=".7"/><path d="M-13 -18 h20" stroke="{LT(.25)}"/></g>')
 x,y=pt(-110,1.6); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.4)">'+''.join(f'<rect x="{c*12-18}" y="{-r*6-6}" width="12" height="6" fill="{WOOL}" stroke="{SIL}" stroke-width=".5"/>' for r in range(3) for c in range(3-r))+'</g>')
 for k in range(6):
-    x,y=pt(262+k*16,1.98); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.85)"><rect x="-6" y="-12" width="12" height="12" rx="1" fill="{LT(.36)}"/><ellipse cx="6" cy="-6" rx="3.4" ry="6" fill="{LT(.46)}"/><path d="M-6 -9 h12 M-6 -3 h12" stroke="{LT(.3)}" stroke-width=".4"/></g>')
+    x,y=pt(262+k*16,1.98); A(pole_shadow(x+1,y,24,12)); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.85)"><rect x="-6" y="-12" width="12" height="12" rx="1" fill="{LT(.36)}"/><ellipse cx="6" cy="-6" rx="3.4" ry="6" fill="{LT(.46)}"/><path d="M-6 -9 h12 M-6 -3 h12" stroke="{LT(.3)}" stroke-width=".4"/></g>')
 # the farmer carries a bucket across the barnyard between the barn and the quonset, and back
 A(stroller(FARMER,1.585,-438,[('to',-332),('wait',3),('turn',),('to',-438),('wait',2.5),('turn',)],'bucket'))
 # a hand walks the length of the stable, stops at a stall, and walks back
@@ -1404,14 +1439,31 @@ for s_,svg in items: A(svg)
 # foreground oak with a tire swing
 ox,ob=1585,960
 can=''.join(f'<circle cx="{ox+cx}" cy="{ob+cy_}" r="{r}"/>' for cx,cy_,r in ((0,-150,60),(-52,-128,44),(52,-126,46),(-28,-186,40),(30,-188,42),(0,-212,30),(-80,-108,26),(82,-104,28)))
+OAK=((0,-150,60),(-52,-128,44),(52,-126,46),(-28,-186,40),(30,-188,42),(0,-212,30),(-80,-108,26),(82,-104,28))
+def leaf(x,y,q,a): c,n=math.cos(a)*q,math.sin(a)*q; return f'M{x-c:.1f} {y-n:.1f}q{c-n*.8:.1f} {n+c*.8:.1f} {2*c:.1f} {2*n:.1f}q{-c+n*.8:.1f} {-n-c*.8:.1f} {-2*c:.1f} {-2*n:.1f}'
+def oak_leaves(n,q0,q1,lo,hi,rim_only=False):
+    out=[]
+    while len(out)<n:
+        cx,cy_,r=LR.choice(OAK); a=LR.uniform(0,6.283); q=LR.uniform(lo,hi)*r; X_,Y_=cx+q*math.cos(a),cy_+q*math.sin(a)
+        inside=max(1-math.hypot(X_-u,Y_-v)/w for u,v,w in OAK)     # 0 at the edge of the crown, 1 deep inside
+        if rim_only and (inside>.14 or (X_*-.72+Y_*-.7)<60): continue     # the sun is up and to the left of this tree
+        out.append(leaf(ox+X_,ob+Y_,LR.uniform(q0,q1),LR.uniform(0,3.14)))
+    return ''.join(out)
+oak_dark=f'<path d="{oak_leaves(260,3.5,6,.93,1.07)}"/>'; oak_mid=oak_leaves(330,2.4,4.6,0,.9); oak_lit=oak_leaves(130,2.2,4.2,.8,1.06,True)
+SF.append(tree_shadow((1585-800)/2.17,2.17,60).replace('<path','<g transform="translate(1585 960) scale(2.17)"><path')+'</g>')
 hl=''.join(f'<circle cx="{ox+cx}" cy="{ob+cy_}" r="{r}"/>' for cx,cy_,r in ((-34,-194,18),(-62,-138,16),(-6,-222,12),(18,-172,14)))
 A(f'<path d="M{ox-10} {ob} C{ox-8} {ob-40} {ox-6} {ob-80} {ox-4} {ob-110} L{ox-30} {ob-150} M{ox+4} {ob-110} L{ox+34} {ob-148} M{ox} {ob-120} V{ob-180}" stroke="{INK}" stroke-width="7" fill="none"/>'
   f'<path d="M{ox-14} {ob} C{ox-8} {ob-50} {ox-8} {ob-90} {ox-6} {ob-110} H{ox+6} C{ox+8} {ob-90} {ox+8} {ob-50} {ox+16} {ob}Z" fill="{INK}"/>'
-  f'<g class="sway"><g fill="#24180a">{can}</g><g fill="{LT(.05)}">{hl}</g></g>'
+  f'<g class="sway" style="will-change:transform"><g fill="#24180a">{can}{oak_dark}</g><path d="{oak_mid}" fill="#38260f"/><path d="{oak_lit}" fill="#a06a2a" fill-opacity=".55"/></g>'
   f'<g class="swing" style="transform-origin:{ox-30}px {ob-104}px"><path d="M{ox-30} {ob-104} v26" stroke="{LT(.4)}" stroke-width=".8"/><ellipse cx="{ox-30}" cy="{ob-72}" rx="7" ry="6" fill="none" stroke="{INK}" stroke-width="3"/></g>')
 # mailbox at the farm lane
 x,y=pt(-318,1.24); A(f'<g transform="translate({x:.1f} {y:.1f}) scale(1.6)"><path d="M0 0 V-12" stroke="{INK}" stroke-width="1.4"/><path d="M-5 -12 V-16 a5 4 0 0 1 10 0 V-12Z" fill="{SIL}" stroke="{LT(.3)}" stroke-width=".5"/><path d="M4 -15 v-5 h3" stroke="{LT(.45)}" fill="none" stroke-width=".7"/></g>')
 
 o=[('<g>'+''.join(SLOTS[x[2:-2]])+'</g>') if x in ('@@L1@@','@@H@@','@@L3@@') else x for x in o]
-svg=f'<svg id="farm" aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><defs><filter id="rim" x="-4%" y="-6%" width="108%" height="112%" color-interpolation-filters="sRGB"><feOffset in="SourceAlpha" dy="1.1" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out" result="e"/><feFlood flood-color="#f6dfb0" flood-opacity=".6"/><feComposite in2="e" operator="in" result="r"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="r"/></feMerge></filter><linearGradient id="hzR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d4a4" stop-opacity=".16"/><stop offset="1" stop-color="#f0d4a4" stop-opacity=".07"/></linearGradient><linearGradient id="hzT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d4a4" stop-opacity=".11"/><stop offset="1" stop-color="#f0d4a4" stop-opacity="0"/></linearGradient><linearGradient id="trail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f0d4a4" stop-opacity="0"/><stop offset="1" stop-color="#f0d4a4" stop-opacity=".32"/></linearGradient><pattern id="snowf" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 0 h3 v3 h-3z" fill="none" stroke="{LT(.55)}" stroke-width=".7"/></pattern></defs>'+''.join(o)+'</svg>'
+o=[''.join(SH) if x=='@@SH@@' else (''.join(SF) if x=='@@SF@@' else x) for x in o]
+svg=f'<svg id="farm" aria-hidden="true" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><defs>{_rim("rimL",-.5)}{_rim("rimR",.5)}{light_defs()}<linearGradient id="hzR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d4a4" stop-opacity=".16"/><stop offset="1" stop-color="#f0d4a4" stop-opacity=".07"/></linearGradient><linearGradient id="hzT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d4a4" stop-opacity=".11"/><stop offset="1" stop-color="#f0d4a4" stop-opacity="0"/></linearGradient><linearGradient id="trail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f0d4a4" stop-opacity="0"/><stop offset="1" stop-color="#f0d4a4" stop-opacity=".32"/></linearGradient><pattern id="snowf" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 0 h3 v3 h-3z" fill="none" stroke="{LT(.55)}" stroke-width=".7"/></pattern></defs>'+''.join(o)+'</svg>'
+# lit windows and shop glass get their gradients, single sprites get the rim that faces the sun, then the filmic curve goes over every colour
+svg=re.sub(r'fill="rgba\(240,212,164,0\.33\)"','fill="url(#win)"',svg); svg=re.sub(r'fill="rgba\(240,212,164,0\.3[45]\)"','fill="url(#sg)"',svg)
+svg=re.sub(r'translate\((-?[\d.]+)([^>]*)url\(#rim\)',lambda m:f'translate({m.group(1)}{m.group(2)}url(#{"rimL" if float(m.group(1))<VPX else "rimR"})',svg).replace('url(#rim)','url(#rimL)')
+svg=merge_shapes(flatten(film_svg(re.sub(r'<!--.*?-->','',svg))))
 open(os.path.join(HERE,'..','..','assets','farm.svg'),'w').write(svg); print(len(svg))
