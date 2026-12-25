@@ -36,6 +36,14 @@ enlarged to 512 x 768. No real spine photos could be found for the books, so the
 | `covers/book_meridian.webp` | Blood Meridian, Cormac McCarthy (Vintage International, ISBN 9780679728757), front cover | Target product image (current printing): https://target.scene7.com/is/image/Target/GUEST_c4250ef2-2509-437e-ad90-b68e71582f73?wid=800&hei=1200&fmt=png |
 | `covers/book_bell.webp` | For Whom the Bell Tolls, Ernest Hemingway (Scribner, ISBN 9780684803357), front cover | Amazon product image (current printing; back cover confirms the ISBN): https://m.media-amazon.com/images/I/71Vrxr9o8jL._SL1500_.jpg |
 | `covers/book_eden.webp` | East of Eden, John Steinbeck (Penguin, ISBN 9780142004234), front cover | Open Library Covers API: https://covers.openlibrary.org/b/id/9255321-L.jpg |
+| `covers/watch_barrylyndon.webp` | Barry Lyndon (1975), US one-sheet (awards style) | Posteritati https://posteritati.com/poster/2518/barry-lyndon-1975-us-one-sheet-poster : https://cdn.posteritati.com/posters/000/000/075/950/barry-lyndon-lg-web.jpg |
+| `covers/watch_mulholland.webp` | Mulholland Drive (2001), US one-sheet (Watts style) | Posteritati https://posteritati.com/poster/19502/mulholland-drive-2001-us-one-sheet-poster : https://cdn.posteritati.com/posters/000/000/075/739/mulholland-drive-lg-web.jpg |
+| `covers/watch_millers.webp` | Miller's Crossing (1990), theatrical poster | IMP Awards: http://www.impawards.com/1990/posters/millers_crossing.jpg |
+| `covers/watch_fargo.webp` | Fargo, TV series (FX, 2014), season 1 poster | IMP Awards: http://www.impawards.com/tv/posters/fargo_xlg.jpg |
+| `covers/read_clockwork.webp` | A Clockwork Orange, Anthony Burgess (Penguin Modern Classics, ISBN 9780141182605), front cover | Open Library Covers API: https://covers.openlibrary.org/b/isbn/9780141182605-L.jpg |
+| `covers/read_451.webp` | Fahrenheit 451, Ray Bradbury (Simon & Schuster, 60th anniversary cover), front cover | iTunes Search API: https://is1-ssl.mzstatic.com/image/thumb/Publication123/v4/93/e0/2b/93e02bc2-3438-5d55-a588-d20d16054489/9781439142677.jpg/800x1200bb.jpg (store page https://books.apple.com/us/book/fahrenheit-451/id459394388) |
+| `covers/read_kingsmen.webp` | All the King's Men, Robert Penn Warren (ISBN 9780547536842), front cover | iTunes Search API: https://is1-ssl.mzstatic.com/image/thumb/Publication126/v4/8a/c6/d3/8ac6d3ea-7416-2194-c48c-47934144e7e7/9780547536842.jpg/800x1200bb.jpg (store page https://books.apple.com/us/book/all-the-kings-men/id1602731294) |
+| `covers/read_montecristo.webp` | The Count of Monte Cristo, Alexandre Dumas (Penguin Classics, ISBN 9780141901251), front cover | iTunes Search API: https://is1-ssl.mzstatic.com/image/thumb/Publication112/v4/94/5d/d9/945dd90b-2c5b-b8be-4a8d-5e42df0f04a6/9780141901251.jpg/800x1200bb.jpg (store page https://books.apple.com/us/book/the-count-of-monte-cristo/id374209409) |
 
 ## Antique shelf (`antiques/`)
 
