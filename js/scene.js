@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawSportsBoard } from './sports-board.js';
-import { pickTier, installShading, makeWorld, governor, LAYER, POND, pondR } from './scene-fx.js';
+import { pickTier, installShading, makeWorld, governor, skyMaterial, makeClouds, makeWoods, LAYER, POND, pondR } from './scene-fx.js';
 {
 const stage = document.getElementById('stage'), tip = document.getElementById('tip'), cap = document.getElementById('cap'), load = document.getElementById('load');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,6 +48,7 @@ const INFO = {
   punchcard: ['IBM 5081 punch card', 'A blank 80-column card.'],
   i4004: ['Intel C4004, 1971', 'The first commercial microprocessor, in white ceramic with gold pins. Shown true to size.']
 };
+const HOVER = { board: 'Sports news' };   // hover labels that differ from the caption's title
 function say(id){ const i = INFO[id]; if(!i) return; cap.innerHTML = ''; const b = document.createElement('b'); b.textContent = i[0]; const s = document.createElement('span'); s.textContent = i[1]; cap.append(b, s); }
 
 document.fonts.ready.then(start);
@@ -82,7 +83,7 @@ const timeout = ms => new Promise(r => setTimeout(() => r(null), ms));
 const PH = await Promise.race([Promise.all(['ground', 'wood', 'fabric', 'rock', 'bark'].map(pbr)).then(([ground, wood, fabric, rock, bark]) => ({ ground, wood, fabric, rock, bark })), timeout(20000)]).catch(() => null);
 const ENV = await Promise.race([new HDRLoader().loadAsync(ASSET + 'evening_field_1k.hdr'), timeout(20000)]).catch(() => null);
 // real artwork: album covers, theatrical posters, book covers (assets/scene/covers, sources in CREDITS.md)
-const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_zachbryan', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden'];
+const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_zachbryan', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden', 'watch_barrylyndon', 'watch_mulholland', 'watch_millers', 'watch_fargo'];
 const COV = await Promise.race([Promise.all(COVER_KEYS.map(k => new T.TextureLoader().loadAsync(`${ASSET}covers/${k}.webp`).then(t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return [k, t]; }).catch(() => [k, null]))).then(Object.fromEntries), timeout(20000)]).catch(() => null);
 // the antique shelf's real images, the sports screen's data and the panel texts; anything that fails to load is left out
 const getTex = (path, srgb = true) => new T.TextureLoader().loadAsync(ASSET + path).then(t => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return t; }).catch(() => null);
@@ -159,40 +160,8 @@ const M = (c, r = .85, m = 0, extra = {}) => new T.MeshStandardMaterial(Object.a
 const shade = (c, k) => new T.Color(c).multiplyScalar(k).getHex();
 
 // ---------- sky ----------
-const skyMat = new T.ShaderMaterial({
-  side: T.BackSide, depthWrite: false, fog: false,
-  uniforms: { sun: { value: SUN } },
-  vertexShader: 'varying vec3 vW; void main(){ vW = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform vec3 sun; varying vec3 vW;
-  float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-  float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x), f.y); }
-  float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++){ s += a*nn(p); p *= 2.07; a *= .5; } return s; }
-  // the exact inverse of three's ACES curve: the sky is designed in display colours, and this gives the light that produces them
-  vec3 unACES(vec3 y){ y = inverse(mat3(vec3(1.60475,-.10208,-.00327), vec3(-.53108,1.10813,-.07276), vec3(-.07367,-.00605,1.07602)))*y; y = clamp(y, 0., .97);
-    vec3 a = 1. - .983729*y, b = .0245786 - .432951*y, c = -(.000090537 + .238081*y), v = (-b + sqrt(b*b - 4.*a*c))/(2.*a);
-    return max(inverse(mat3(vec3(.59719,.076,.0284), vec3(.35458,.90834,.13383), vec3(.04823,.01566,.83777)))*v, 0.)*.6; }
-  void main(){ vec3 d = normalize(vW); float h = d.y;
-    // real sunset: deep orange at the horizon, burnt red above it, dusky blue-grey overhead
-    float s = max(dot(d, normalize(sun)), 0.);
-    vec3 zen = vec3(.07,.075,.14), mid = vec3(.36,.11,.06), red = vec3(.68,.17,.05), hor = vec3(1.,.42,.09), low = vec3(.42,.15,.06);
-    float aw = .55 + .45*pow(s, 2.);   // brighter and hotter toward the sun, darker away from it
-    vec3 c = h > 0. ? mix(hor, mix(red, mix(mid, zen, smoothstep(.22,.62,h)), smoothstep(.07,.24,h)), smoothstep(0.,.08,h)) : low;
-    c *= mix(.62, 1., aw);
-    c += vec3(1.,.45,.12) * (pow(s, 5.) * .4 + pow(s, 48.) * .6);
-    // thin high cloud, drawn out along the horizon and lit from below
-    float cl = fb(vec2(atan(d.x, -d.z)*2.6, h*17.) + fb(vec2(d.x*3., h*9.))*.9); cl = smoothstep(.44, .82, cl)*smoothstep(.05,.16,h)*(1. - smoothstep(.34,.6,h));
-    c = mix(c, c*.72 + vec3(1.,.44,.2)*(.08 + .3*pow(s, 3.)), cl*.4);
-    // to scene-linear light, so the sky goes through the same filmic curve as everything else
-    c = unACES(pow(clamp(c, 0., .985), vec3(2.2)));
-    c = mix(c, vec3(3.2,1.7,.55), smoothstep(.9992,.9998,s));
-    c += (hh(gl_FragCoord.xy) - .5)*.0016;
-    gl_FragColor = vec4(c,1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    }`
-});
-const sky = new T.Mesh(new T.SphereGeometry(500, 48, 24), skyMat);
-scene.add(sky);
+const sky = new T.Mesh(new T.SphereGeometry(500, 48, 24), skyMaterial(SUN));   // amber, gold, peach and coral, with the sun as a soft glow (scene-fx.js)
+sky.add(makeClouds({ renderer, SUN, Q })); scene.add(sky);
 // image-based lighting from a real sunset HDR (reflections and soft fill only; the painted sky stays the backdrop)
 if (ENV){ ENV.mapping = T.EquirectangularReflectionMapping; scene.environment = ENV; scene.environmentIntensity = .42; scene.environmentRotation.set(0, Math.PI*.65, 0); }
 
@@ -231,7 +200,7 @@ function paint(g, fn){ const p = g.attributes.position, c = new Float32Array(p.c
 // ---------- ground ----------
 for (let i = 0; i < 93500; i++) rnd();   // the random sequence the camp was laid out with starts here; everything below keeps its place
 const soil = detailSet(256, (u, v) => fbm(u*8, v*8, 8, 4, 23)*.75 + (hash((u*64)|0, (v*64)|0, 24) > .9 ? .25 : 0), .7, 1, 4);
-function groundY(x, z){ let y = (fbm(x*.08 + 50, z*.08 + 50, 1e6, 3, 25) - .5) * .12 * Math.min(1, Math.max(0, (Math.hypot(x, z - .6) - 2.5) / 3)) * Math.min(1, Math.max(0, (Math.hypot(x - POND.x, z - POND.z) - 3.4) / 2.5));
+function groundY(x, z){ let y = (fbm(x*.08 + 50, z*.08 + 50, 1e6, 3, 25) - .5) * .12 * Math.min(1, Math.max(0, (Math.hypot(x, z - .6) - 2.5) / 3)) * Math.min(1, Math.max(0, (Math.hypot(x + 3.45, z - .95) - 3.4) / 2.5));
   if (z < -14) y += (Math.sin(x*.07)*.35 + Math.cos(z*.05 + x*.03)*.4) * Math.min(1, (-z-14)/10); return y; }
 const gg = new T.PlaneGeometry(500, 500, 220, 220); gg.rotateX(-Math.PI/2);
 const gp = gg.attributes.position;
@@ -346,26 +315,6 @@ const pineCones = new T.InstancedMesh(coneG, PM(0x6a4426, 'wood', { r: .9 }), 24
 for (let i = 0; i < 24; i++){ const x = (rnd()-.5)*20, z = -4 - rnd()*6 + (i < 8 ? 5 : 0); dm.position.set(x, .016, z); dm.rotation.set(0, rnd()*6.28, 0); dm.scale.setScalar((.9 + rnd()*.4)*(wet(x, z) ? 0 : 1)); dm.updateMatrix(); pineCones.setMatrixAt(i, dm.matrix); }
 pineCones.castShadow = true; scene.add(pineCones);
 
-// ---------- distant escarpment layers and treelines ----------
-// woods on a far slope: mottled crowns, haze pooling at the foot, and the sun's glow bleeding over the crest near it
-const ridgeMat = (c, far) => new T.ShaderMaterial({ fog: false, uniforms: { c: { value: c }, h: { value: new T.Color(.62, .2, .07) }, far: { value: far }, n: { value: ruffle } },
-  vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vP,1.); }',
-  fragmentShader: `uniform vec3 c, h; uniform float far; uniform sampler2D n; varying vec3 vP; void main(){ vec4 a = texture2D(n, vP.xy*vec2(.006,.014)), b = texture2D(n, vP.xy*vec2(.05,.075));
-    float sun = exp(-pow((vP.x + vP.z*${(SUN.x/SUN.z*-1).toFixed(3)})/75., 2.)); vec3 k = c*(1. + ((a.r - .5)*.5 + (b.g - .5)*.55)*max(0., 1. - far*1.7)) ;
-    k = mix(k, h, (1. - smoothstep(-2., 17., vP.y))*(.12 + .1*far)); k = k*mix(1., .8, far) + vec3(.3,.1,.025)*sun*(.06 + .22*far); gl_FragColor = vec4(k, 1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }` });
-const ridgeBase = new T.Color(0x3a1a14), hz = new T.Color(.85, .34, .1);
-const ridges = [];
-[[-265, .5, 16, 3], [-220, .28, 13, 2], [-178, 0, 11, 1]].forEach(([z, mix, amp, sd]) => {
-  const s = new T.Shape(); s.moveTo(-700, -12);
-  for (let x = -700; x <= 700; x += 2){ let y = (fbm(x*.004 + sd*10, sd, 1e6, 5, sd) - .35) * amp*1.6 + Math.max(0, n1(x*.011, sd + 4) - .55) * amp;
-    if (mix < .3 && n1(x*.9, sd + 9) > .45) y += .8 + n1(x*1.7, sd + 7) * 2.4 * (mix ? .6 : 1); s.lineTo(x, y); }
-  s.lineTo(700, -12);
-  const o = new T.Mesh(new T.ShapeGeometry(s), ridgeMat(ridgeBase.clone().lerp(hz, mix), mix)); o.position.set(0, -1, z); scene.add(o); ridges.push(o);
-});
-
 // ---------- trees: spruce and pine built from layered branch sprays, plus a few maples and birch at the edges ----------
 // one spray of needles lying along +x: a spine with forward-swept teeth, folded like a shallow roof
 function frond(len, w, soft){ const N = 5, p = []; const at = t => [t*len, -t*(1 - t)*len*.25 + t*t*t*len*.08];
@@ -426,14 +375,18 @@ temps.forEach((tg, ti) => { const list = trees.map((t, i) => [...t, i]).filter((
     const w = hash(idx, ti, 53); tint.setRGB(.88 + w*.22, .9 + hash(idx, ti, 54)*.18, .86 + hash(idx, ti, 55)*.14); im.setColorAt(i, tint); });
   im.castShadow = false; im.receiveShadow = true; scene.add(im); });
 trees.forEach(([x, z, s], i) => { dm.position.set(x, groundY(x, z) - .05, z); dm.rotation.set(0, 0, 0); dm.scale.set(s, s, s); dm.updateMatrix(); trunkI.setMatrixAt(i, dm.matrix); });
+// everything beyond them, out to the horizon: the same trees and grass as cards (scene-fx.js)
+const meadow = [clump(8, .1, .2, .013, .12, 0), clump(6, .2, .34, .012, .25, 3), clump(7, .12, .26, .011, .5, 1)];
+const woods = await makeWoods({ renderer, scene, Q, SUN, trees: temps.map((g, i) => ({ g, m: i > 4 ? leafM : needleM })), trunk: trunkG, barkM, grass: meadow, grassM, groundY, noise2: (x, z) => fbm(x + 500, z + 500, 1e6, 3, 35)/2, hash: (x, y, s) => hash(x, y, s)/2 });   // the scene's noise runs 0..2
+scene.add(woods);
 seed = 4242;
 // stones and a few reeds at the pond's edge (their own random sequence, so the camp's stays put)
 const wetM = [0x54493c, 0x473d32].map(c => W.wetStone(PM(c, 'stone', { r: .85, rp: [.8, .5], ns: .6, grime: .7 }))), reeds = new T.Group(); scene.add(reeds);
 { const keep = seed; seed = 991;
-  for (let i = 0; i < 17; i++){ const a = i/17*6.283 + (rnd() - .5)*.5, far = Math.sin(a) < 0, sz = (far ? .055 : .04) + rnd()*rnd()*.085, k = i % 5 === 0 ? .55 : .94 + rnd()*.14, g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position;
+  for (let i = 0; i < 17; i++){ const a = i/17*6.283 + (rnd() - .5)*.5, far = Math.sin(a) < 0, sz = (far ? .045 : .035) + rnd()*rnd()*.065, k = i % 5 === 0 ? .55 : .94 + rnd()*.14, g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position;
     for (let j = 0; j < p.count; j++){ const x = p.getX(j), y = p.getY(j), z = p.getZ(j), d = .76 + fbm(x*1.3 + i*7, y*1.3 + z, 1e6, 3, 120 + i)*.52; p.setXYZ(j, x*d, y*d*.6, z*d); } smooth(g);
     const u = Math.cos(a), v = Math.sin(a), e = pondR(POND.x + u*POND.rx, POND.z + v*POND.rz), x = POND.x + u*POND.rx/e*k, z = POND.z + v*POND.rz/e*k; g.scale(sz*(.9 + rnd()*.5), sz, sz*(.8 + rnd()*.4)); const o = mesh(g, wetM[i % 2], x, pond.bank(x, z) + sz*.16, z); o.rotation.y = rnd()*6.28; }
-  const bl = new T.InstancedMesh(clump(7, .28, .52, .012, .2, 1), grassM, 13); for (let i = 0; i < 13; i++){ const a = 3.5 + (i/13)*2.4 + rnd()*.2, u = Math.cos(a), v = Math.sin(a), e = pondR(POND.x + u*POND.rx, POND.z + v*POND.rz), k = 1.02 + rnd()*.2, x = POND.x + u*POND.rx/e*k, z = POND.z + v*POND.rz/e*k; dm.position.set(x, pond.bank(x, z), z); dm.rotation.set(0, rnd()*6.28, 0); dm.scale.setScalar(.6 + rnd()*.6); dm.updateMatrix(); bl.setMatrixAt(i, dm.matrix); tint.setRGB(.8, .95, .7); bl.setColorAt(i, tint); }
+  const bl = new T.InstancedMesh(clump(7, .28, .52, .012, .2, 1), grassM, 13); for (let i = 0; i < 13; i++){ const a = (i < 8 ? 2.25 + i*.11 : .02 + (i - 8)*.11) + rnd()*.1, u = Math.cos(a), v = Math.sin(a), e = pondR(POND.x + u*POND.rx, POND.z + v*POND.rz), k = 1.02 + rnd()*.2, x = POND.x + u*POND.rx/e*k, z = POND.z + v*POND.rz/e*k; dm.position.set(x, pond.bank(x, z), z); dm.rotation.set(0, rnd()*6.28, 0); dm.scale.setScalar(.6 + rnd()*.6); dm.updateMatrix(); bl.setMatrixAt(i, dm.matrix); tint.setRGB(.8, .95, .7); bl.setColorAt(i, tint); }
   bl.receiveShadow = true; reeds.add(bl); seed = keep; }
 
 // ---------- tent (behind the power station) ----------
@@ -807,7 +760,10 @@ rbox(1.25, .045, .5, .01, wood, 0, .6, 0, tbl); [[-.58,-.2],[.58,-.2],[-.58,.2],
 rbox(1.15, .05, .02, .005, woodD, 0, .55, -.2, tbl); rbox(1.15, .05, .02, .005, woodD, 0, .55, .2, tbl);
 
 const mon = group('monitor', tvx, .63, -1.3);
-const screenTex = tex(512, 288, (g, w, h) => { const r = g.createLinearGradient(0,0,w,h); r.addColorStop(0,'#14303d'); r.addColorStop(.6,'#2c5a6c'); r.addColorStop(1,'#e08a4a'); g.fillStyle = r; g.fillRect(0,0,w,h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0,0,w,34); g.fillRect(0,h-34,w,34); g.fillStyle = '#f3e6cc'; g.font = 'italic 26px Besley'; g.fillText('Now showing', 24, 82); g.fillStyle = 'rgba(243,230,204,.5)'; g.fillRect(24, 240, 464, 3); g.fillStyle = '#f3e6cc'; g.fillRect(24, 240, 190, 3); });
+const screenTex = tex(1280, 720, (g, w, h) => { const r = g.createLinearGradient(0, 0, w, h); r.addColorStop(0, '#14303d'); r.addColorStop(1, '#1b4453'); g.fillStyle = r; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#f3e6cc'; g.font = 'italic 600 64px Besley, serif'; g.textAlign = 'center'; g.fillText('Currently watching', w/2, 104);
+  const ph = 500, gap = 34, ims = ['barrylyndon', 'mulholland', 'millers', 'fargo'].map(k => COV && COV['watch_' + k] && COV['watch_' + k].image).filter(Boolean), pw = ims.map(i => ph*i.width/i.height); let x = (w - pw.reduce((p, q) => p + q, 0) - gap*(ims.length - 1))/2;
+  const k = Math.min(1, (w - 60)/(w - 2*x)); g.translate(w/2, 140 + (h - 140 - ph*k)*.42); g.scale(k, k); g.translate(-w/2, 0); ims.forEach((im, i) => { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 5, -5, pw[i] + 10, ph + 10); g.drawImage(im, x, 0, pw[i], ph); x += pw[i] + gap; }); });
 // a lit panel behind glass: shows its picture unchanged and picks up a faint reflection of the sky
 const glass = t => { const m = new T.MeshStandardMaterial({ color: 0x020202, roughness: .16, roughnessMap: smudge(), emissive: t ? 0xffffff : 0x14191d, emissiveMap: t, toneMapped: false, envMapIntensity: .5 }); Object.assign(m.defines, { NORIM: '', GLASS: '' }); return m; };
 const monM = PM(0x121212, 'plastic', { r: .4, m: .3, rp: [7, 7], ns: .3, grime: .16 });
@@ -931,7 +887,7 @@ function mergeStatic(root, skipGroups){
     root.add(m); list.forEach(({ o }) => consumed.add(o)); geos.forEach(g => g.dispose()); }
   consumed.forEach(o => { if (!kept.has(o)) o.removeFromParent(); });   // a multi-material mesh goes only once every piece is merged
 }
-sky.userData.keep = true; flames.forEach(f => f.userData.keep = true); bed.userData.keep = true; ground.userData.keep = true; ridges.forEach(r => r.userData.keep = true);
+sky.userData.keep = true; flames.forEach(f => f.userData.keep = true); bed.userData.keep = true; ground.userData.keep = true;
 pick.forEach(g => mergeStatic(g));
 mergeStatic(scene, new Set(pick));
 
@@ -944,7 +900,8 @@ let drag = null, moved = false;
 stage.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) return; drag = { x: e.clientX, g: goal }; moved = false; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener('pointermove', e => {
   if (drag){ const dx = e.clientX - drag.x; if (Math.abs(dx) > 5){ moved = true; stage.classList.add('drag'); hide(); } if (moved && !focus.id) goal = clamp(drag.g - dx * (2 * range + 14) / stage.clientWidth * .9); return; }
-  const hit = hitAt(e); if (hit){ const r = stage.getBoundingClientRect(); tip.textContent = INFO[hit][0]; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.style.opacity = 1; stage.classList.add('hot'); } else hide();
+  if (e.target.closest('.panel')) return hide();
+  const hit = hitAt(e); if (hit){ const r = stage.getBoundingClientRect(); tip.textContent = HOVER[hit] || INFO[hit][0]; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.style.opacity = 1; stage.classList.add('hot'); } else hide();
 });
 stage.addEventListener('pointerup', e => { if (drag && !moved){ const hit = hitAt(e); if (hit && openPanel(hit)) say(hit); else if (hit && !focus.id){ say(hit); const g = pick.find(p => p.userData.id === hit); if (g) goal = clamp(new T.Vector3().setFromMatrixPosition(g.matrixWorld).x); } } drag = null; stage.classList.remove('drag'); });
 stage.addEventListener('pointerleave', hide);
@@ -978,17 +935,39 @@ function aim(target){
   gs.forEach(g => g.traverse(o => { if (o.isMesh && (target !== 'board' || o === boardScr)){ const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyQuaternion(inv)); } }));
   const size = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); c.z = b.max.z; c.applyQuaternion(q);
   const w = stage.clientWidth, h = stage.clientHeight, narrow = w < 760, bare = target === 'board', tan = Math.tan(cam.fov*Math.PI/360), asp = w/h;
-  const fw = bare || narrow ? 1 : .62, fh = bare || !narrow ? 1 : .58, pad = bare ? 1.01 : 1.14;
+  const books = target === 'shelf', fw = bare || narrow || books ? 1 : .62, fh = books ? (narrow ? (h < 460 ? .3 : .42) : .54) : bare || !narrow ? 1 : target === 'monitor' ? .48 : .58, pad = bare ? 1.01 : 1.14;
   const dist = Math.max(.125, size.y*pad/(2*tan*fh), size.x*pad/(2*tan*asp*fw));
   const f = new T.Vector3(0, 0, 1).applyQuaternion(q); if (!bare && !ONTOP.includes(target)) f.y += target === 'player' ? .55 : target === 'shelf' ? .5 : .1; f.normalize();
   const m = new T.Matrix4().lookAt(f, new T.Vector3(), new T.Vector3(0, 1, 0)); focus.quat.setFromRotationMatrix(m);
   focus.pos.copy(c).addScaledVector(f, dist).add(new T.Vector3((1 - fw)*tan*asp*dist, -(1 - fh)*tan*dist, 0).applyQuaternion(focus.quat)); focus.pos.y = Math.max(.12, focus.pos.y);
 }
+// Two panels hold a gallery: the monitor's posters (one row that scrolls) and the bookshelf's covers (two sections).
+// Clicking a cover shows it alone with its title; Back and Esc return to the covers, and from there close the panel.
+const pGal = document.getElementById('panel-gal'); let single = false, backTo = null;
+const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls }, props);
+function fill(id, d){ const g = d.posters ? 'reel' : d.sections ? 'books' : ''; single = false;
+  panelEl.classList.toggle('reel', g === 'reel'); panelEl.classList.toggle('books', g === 'books'); panelEl.classList.toggle('list', !!g); panelEl.classList.remove('one'); pGal.replaceChildren(); pGal.hidden = !g; panelEl.scrollTop = 0;
+  pTitle.textContent = d.panel || d.title || INFO[id][0]; pText.textContent = g ? '' : d.description || 'Placeholder description';
+  const cover = it => { const b = el('button', 'cover', { type: 'button', title: it.title }); b.append(el('img', '', { src: ASSET + it.image, alt: it.title, draggable: false })); b.onclick = () => showOne(id, d, it, b); return b; };
+  if (g === 'books') d.sections.forEach(s => { const sec = el('section', 'sec'), row = el('div', 'row'); sec.append(el('h4', '', { textContent: s.title }), row); row.append(...s.books.map(cover)); pGal.append(sec); });
+  if (g === 'reel'){ const row = el('div', 'row'), prev = el('button', 'step', { type: 'button', textContent: '\u2039' }), next = el('button', 'step', { type: 'button', textContent: '\u203a' }); prev.setAttribute('aria-label', 'Scroll left'); next.setAttribute('aria-label', 'Scroll right'); row.append(...d.posters.map(cover)); pGal.append(prev, row, next); reel(row, prev, next); } }
+function reel(row, prev, next){
+  const ends = () => { prev.disabled = row.scrollLeft < 2; next.disabled = row.scrollLeft > row.scrollWidth - row.clientWidth - 2; }, by = d => row.scrollBy({ left: d, behavior: calm ? 'auto' : 'smooth' });
+  prev.onclick = () => by(-row.clientWidth*.7); next.onclick = () => by(row.clientWidth*.7); row.addEventListener('scroll', ends); new ResizeObserver(ends).observe(row); row.querySelectorAll('img').forEach(i => i.addEventListener('load', ends));
+  row.addEventListener('wheel', e => { e.preventDefault(); row.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY)*(e.deltaMode ? 30 : 1); }, { passive: false });
+  let from = null, pulled = false;   // drag with the mouse; touch scrolls the row natively
+  row.addEventListener('pointerdown', e => { pulled = false; if (e.pointerType === 'mouse' && !e.button) from = { x: e.clientX, s: row.scrollLeft }; });
+  row.addEventListener('pointermove', e => { if (!from) return; const dx = e.clientX - from.x; if (!pulled && Math.abs(dx) > 5){ pulled = true; row.setPointerCapture(e.pointerId); row.classList.add('drag'); } if (pulled) row.scrollLeft = from.s - dx; });
+  const drop = () => { from = null; row.classList.remove('drag'); }; row.addEventListener('pointerup', drop); row.addEventListener('pointercancel', drop); row.addEventListener('pointerleave', () => { if (!pulled) drop(); });
+  row.addEventListener('click', e => { if (pulled){ pulled = false; e.preventDefault(); e.stopPropagation(); } }, true); }
+function showOne(id, d, it, from){ const row = from.parentElement; backTo = { kids: [...pGal.childNodes], from, row, at: row.scrollLeft, title: pTitle.textContent }; single = true;
+  panelEl.classList.replace('list', 'one'); pTitle.textContent = it.title; pText.textContent = it.text; pGal.replaceChildren(el('img', 'shown', { src: ASSET + it.image, alt: '' })); pBack.focus({ preventScroll: true }); }
+function goBack(){ if (!single) return closePanel(); single = false; panelEl.classList.replace('one', 'list'); pTitle.textContent = backTo.title; pText.textContent = ''; pGal.replaceChildren(...backTo.kids); backTo.row.scrollLeft = backTo.at; backTo.from.focus({ preventScroll: true }); }
 function openPanel(hit){
   const id = panelFor(hit); if (!id) return false;
   const first = !focus.id; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0; focus.id = id; focus.target = INSIDE.includes(hit) ? hit : id;
   stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target);
-  const d = (DESC && DESC[id]) || {}; pTitle.textContent = d.title || INFO[id][0]; pText.textContent = d.description || 'Placeholder description';
+  const d = (DESC && DESC[id]) || {}; fill(id, d);
   panelEl.classList.toggle('bare', id === 'board'); panelEl.hidden = false; stage.classList.add('open'); hide();
   if (first){ pBack.focus({ preventScroll: true }); if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); }
   return true;
@@ -997,9 +976,9 @@ function closePanel(){
   if (!focus.id) return; focus.id = focus.target = null; focus.fromPos.copy(cam.position); focus.fromQuat.copy(cam.quaternion); focus.move = calm ? 1 : 0;
   panelEl.hidden = true; stage.classList.remove('open'); if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock(); stage.focus({ preventScroll: true });
 }
-pBack.onclick = closePanel;
-// Esc closes the panel first; only the next Esc leaves full screen
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && focus.id){ e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, true);
+pBack.onclick = goBack;
+// Esc goes back a step, then closes the panel; only the next Esc leaves full screen
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && focus.id){ e.preventDefault(); e.stopImmediatePropagation(); goBack(); } }, true);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) closePanel(); });
 addEventListener('hashchange', closePanel); document.getElementById('roll').addEventListener('click', closePanel, true);
 new ResizeObserver(() => { if (focus.id){ stage.classList.toggle('narrow', stage.clientWidth < 760); aim(focus.target); } }).observe(stage);
@@ -1027,11 +1006,11 @@ scene.children.filter(o => o.isInstancedMesh && o.count > 2000).forEach(o => col
 
 // ---------- which passes see what ----------
 scene.traverse(o => { if (o.isLight) o.layers.enableAll(); });   // same lights in every pass, so no material is ever rebuilt
-[sky, ...ridges, tent, glow, ...flames, reeds, ...scene.children.filter(o => wetM.includes(o.material))].forEach(o => o.traverse(c => c.layers.enable(LAYER.reflect)));
+[sky, woods, tent, fire, ...pick.filter(g => g.userData.id === 'chair'), glow, ...flames, reeds, ...scene.children.filter(o => wetM.includes(o.material))].forEach(o => o.traverse(c => c.layers.enable(LAYER.reflect)));
 scene.children.filter(o => o.isInstancedMesh && (o.material === needleM || o.material === leafM || o.material === barkM)).forEach(o => o.layers.enable(LAYER.reflect));
 const hidden = [], bloom = W.bloom(); let bloomOn = !!bloom;
 if (bloom){
-  const solid = o => o.isMesh && !o.isInstancedMesh && !flames.includes(o) && o !== sky && o !== ground && o !== pond.top && !ridges.includes(o) && ![].concat(o.material).some(m => m.transparent || cropMs.includes(m));
+  const solid = o => o.isMesh && !o.isInstancedMesh && !flames.includes(o) && o !== sky && o !== ground && o !== pond.top && ![].concat(o.material).some(m => m.transparent || cropMs.includes(m));
   // everything that can stand in front of a light, as one plain black shape
   const gs = []; scene.updateMatrixWorld(true); scene.traverse(o => { if (!solid(o)) return; const g = new T.BufferGeometry(), src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; g.setAttribute('position', src.attributes.position.clone()); g.applyMatrix4(o.matrixWorld); gs.push(g); });
   const block = new T.Mesh(BufferGeometryUtils.mergeGeometries(gs), bloom.black); gs.forEach(g => g.dispose()); block.layers.set(LAYER.solid); block.raycast = () => {}; scene.add(block); hidden.push(block);
@@ -1041,7 +1020,7 @@ if (bloom){
   lit(scr, 0x3a3a3a, screenTex); if (boardTex) lit(boardScr, 0x303030, boardTex); lit(lcdScr, 0x909090, lcd); lit(lamp, 0xffb45a);
   glow.material.userData.k = .45;   // the painted halo steps back where real bloom takes over
 }
-W.bakeContact([...hidden, ground, basin, sky, pond.top, sparks, glow, ...flames, ...smoke, ...ridges, ...scene.children.filter(o => o.isInstancedMesh && o !== peb), ...scene.children.filter(o => cropMs.includes(o.material))]);
+W.bakeContact([...hidden, ground, basin, sky, pond.top, sparks, glow, ...flames, ...smoke, woods, ...scene.children.filter(o => o.isInstancedMesh && o !== peb), ...scene.children.filter(o => cropMs.includes(o.material))]);
 // build every shader up front without freezing the page (the drivers compile in parallel; the still stays up meanwhile)
 cam.position.set(0, 1.55, 6.6); cam.lookAt(0, 1.05, 0); resize();
 if (pond.rt){ renderer.setRenderTarget(pond.rt); await renderer.compileAsync(scene, pond.rc); renderer.setRenderTarget(null); }
@@ -1067,8 +1046,8 @@ function frame(){
     for (let i = 0; i < SP; i++){ let y = a.getY(i) + sv[i]*.012; if (y > 2.4){ y = .4; a.setX(i, (Math.random()-.5)*.3); a.setZ(i, .6 + (Math.random()-.5)*.3); } a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t*3 + i)*.002); }
     a.needsUpdate = true;
     smoke.forEach(s => { const r = s.userData.r, p = (s.userData.p + t*.05) % 1, wind = .55 + .45*Math.sin(t*.45);   // same gusts as the grass
-      s.position.set(Math.sin(p*5 + r*9)*.1*(1 - p) + p*p*1.6*wind, .55 + p*2.9, -p*.35 + (r - .5)*.1); const sc = .25 + p*2.2 + r*.2; s.scale.set(sc, sc, 1);
-      s.material.opacity = Math.pow(Math.sin(p*Math.PI), 1.3) * (.42 - p*.12); s.material.rotation = p*(1.5 + r) + r*6; });
+      s.position.set(Math.sin(p*5 + r*9)*.08*(1 - p) + p*p*.4*wind, .5 + p*1.15, -p*.2 + (r - .5)*.08); const sc = .18 + p*.5 + r*.12; s.scale.set(sc, sc, 1);
+      s.material.opacity = Math.pow(Math.sin(p*Math.PI), 1.3) * (.3 - p*.2); s.material.rotation = p*(1.5 + r) + r*6; });
   }
   draw(); pace(timer.getDelta());
 }

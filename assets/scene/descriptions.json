@@ -1,5 +1,9 @@
 {
-  "monitor": { "title": "Small monitor", "description": "Placeholder description" },
+  "monitor": { "title": "Small monitor", "panel": "Currently watching", "posters": [
+      { "image": "covers/watch_barrylyndon.webp", "title": "Barry Lyndon", "text": "1975" },
+      { "image": "covers/watch_mulholland.webp", "title": "Mulholland Drive", "text": "2001" },
+      { "image": "covers/watch_millers.webp", "title": "Miller's Crossing", "text": "1990" },
+      { "image": "covers/watch_fargo.webp", "title": "Fargo (TV series)", "text": "2014" } ] },
   "nocountry": { "title": "No Country for Old Men (2007)", "description": "Placeholder description" },
   "twbb": { "title": "There Will Be Blood (2007)", "description": "Placeholder description" },
   "django": { "title": "Django Unchained (2012)", "description": "Placeholder description" },
@@ -8,7 +12,18 @@
   "superman": { "title": "Superman (1978)", "description": "Placeholder description" },
   "ms5": { "title": "Marvel Spotlight #5 (1972)", "description": "Placeholder description" },
   "asm129": { "title": "The Amazing Spider-Man #129 (1974)", "description": "Placeholder description" },
-  "shelf": { "title": "Bookshelf", "description": "Placeholder description" },
+  "shelf": { "title": "Bookshelf", "sections": [
+    { "title": "Currently reading", "books": [
+        { "image": "covers/book_ddia.webp", "title": "Designing Data-Intensive Applications", "text": "Martin Kleppmann, 2017" },
+        { "image": "covers/book_agents.webp", "title": "Building Applications with AI Agents", "text": "Michael Albada, 2025" },
+        { "image": "covers/book_meridian.webp", "title": "Blood Meridian", "text": "Cormac McCarthy, 1985" },
+        { "image": "covers/book_bell.webp", "title": "For Whom the Bell Tolls", "text": "Ernest Hemingway, 1940" },
+        { "image": "covers/book_eden.webp", "title": "East of Eden", "text": "John Steinbeck, 1952" } ] },
+    { "title": "Reading list", "books": [
+        { "image": "covers/read_clockwork.webp", "title": "A Clockwork Orange", "text": "Anthony Burgess, 1962" },
+        { "image": "covers/read_451.webp", "title": "Fahrenheit 451", "text": "Ray Bradbury, 1953" },
+        { "image": "covers/read_kingsmen.webp", "title": "All the King's Men", "text": "Robert Penn Warren, 1946" },
+        { "image": "covers/read_montecristo.webp", "title": "The Count of Monte Cristo", "text": "Alexandre Dumas, 1844" } ] } ] },
   "antiques": { "title": "Antique shelf", "description": "Placeholder description" },
   "player": { "title": "Record player", "description": "Placeholder description" },
   "alfredo": { "title": "Alfredo, Freddie Gibbs & The Alchemist", "description": "Placeholder description" },

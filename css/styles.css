@@ -105,6 +105,32 @@ h1 .per{margin-left:-.06em;letter-spacing:0}
 .stage.narrow .panel{left:0;top:auto;width:auto;max-height:42%;padding:16px 18px;gap:8px;justify-content:flex-start;border-left:0;border-top:1px solid var(--rule)}.stage.narrow .panel h3{font-size:22px}
 .stage .panel.bare{left:auto;top:auto;right:14px;bottom:14px;width:auto;padding:0;border:0;background:none}.panel.bare h3,.panel.bare p{display:none}
 .stage.open .hint{display:none}
+/* panels that hold a gallery (js/scene.js): posters on the monitor (.reel, beside it), book covers (.books, below the shelf).
+   .list shows the covers; .one shows a single cover with its title. On a narrow card both sit below the object. */
+.gal[hidden]{display:none}.gal{min-height:0;max-width:100%}
+.panel .gal button.cover{display:block;min-height:0;height:100%;flex:none;padding:0;border:1px solid var(--rule);background:var(--deep);cursor:pointer;user-select:none}
+.panel .gal button.cover:hover,.panel .gal button.cover:focus-visible{border-color:var(--ember);background:var(--deep)}
+.panel .gal button.cover:hover img{filter:brightness(1.1)}
+.gal .cover img{display:block;height:100%;width:auto;pointer-events:none}
+.gal h4{margin:0 0 8px;font:600 18px/1.2 Besley,serif;color:var(--soft)}
+.gal .row{display:flex;gap:12px;min-width:0;min-height:0;scrollbar-width:none}.gal .row::-webkit-scrollbar{display:none}
+.panel .shown{display:block;max-width:100%;border:1px solid var(--rule)}
+.panel.reel.list .gal{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:10px;width:100%;height:min(38%,280px)}
+.panel.reel .row{overflow-x:auto;cursor:grab;touch-action:pan-x}.panel.reel .row.drag{cursor:grabbing}
+.panel .gal .step{align-self:center;min-height:46px;padding:0;font-size:22px}.panel .gal .step:disabled{opacity:.35;cursor:default;background:var(--card)}
+.panel.reel.one .gal{height:min(52%,420px)}.panel.one .shown{height:100%;width:auto}
+.panel.list>p{display:none}
+.stage .panel.books,.stage.narrow .panel.reel{left:0;right:0;top:auto;bottom:0;width:auto;border-left:0;border-top:1px solid var(--rule);padding:16px 18px;display:grid;gap:10px 18px;justify-content:stretch;align-items:start;overflow:hidden}
+.stage .panel.books[hidden],.stage.narrow .panel.reel[hidden]{display:none}
+.stage .panel.books{height:46%}.stage.narrow .panel.books{height:58%;max-height:none}.stage.narrow .panel.reel{height:52%;max-height:none}@media(max-width:560px){.stage.narrow .panel.books{height:70%}}
+.panel.books.list,.stage.narrow .panel.reel.list{grid-template:"t b" auto "g g" minmax(0,1fr)/minmax(0,1fr) auto}
+.panel.books.one,.stage.narrow .panel.reel.one{grid-template:"g t b" auto "g p b" minmax(0,1fr)/auto minmax(0,1fr) auto}
+.panel.books h3,.stage.narrow .panel.reel h3{grid-area:t}.panel.books>p,.stage.narrow .panel.reel>p{grid-area:p}.panel.books #panel-back,.stage.narrow .panel.reel #panel-back{grid-area:b}
+.panel.books .gal,.stage.narrow .panel.reel .gal{grid-area:g;height:100%;width:auto}
+.panel.books.list h3,.stage.narrow .panel.reel.list h3{align-self:center}
+.panel.books.list{container-type:inline-size}.panel.books.list .gal{display:grid;grid-template-columns:5fr 4fr;gap:10px 28px}
+.panel.books .sec{display:flex;flex-direction:column;min-height:0;min-width:0}.panel.books .row{height:min(100% - 30px,(55.5cqw - 64px)/3.6);overflow-x:auto}
+.stage.narrow .panel.books.list .gal{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}.stage.narrow .gal h4{margin-bottom:5px;font-size:16px}.stage.narrow .panel.books .row{height:min(100% - 24px,(100cqw - 48px)/3.6)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 6px 4px}
 .arrows{display:flex;gap:8px}
 .arrows button{width:46px;height:46px;border:1px solid var(--rule);background:var(--card);color:var(--ink);font:22px/1 Besley,serif;cursor:pointer}
