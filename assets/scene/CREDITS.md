@@ -11,7 +11,8 @@ Textures and HDR: Poly Haven (https://polyhaven.com), CC0 (public domain), 1k ma
 | `rock_*.webp` | Texture "Rock Boulder Dry" |
 | `bark_*.webp` | Texture "Pine Bark" |
 
-`*_diff` = colour (sRGB), `*_nor` = normal (OpenGL), `*_rough` = roughness.
+`*_diff` = colour (sRGB), `*_nor` = normal (OpenGL), `*_arm` = ambient occlusion (R), roughness (G), metalness (B).
+`*_rough` = roughness only; no longer loaded, replaced by `*_arm`.
 
 ## Real artwork (`covers/`)
 
