@@ -12,7 +12,7 @@ function show(){
   const rb=document.getElementById('roll'); if(rb) rb.hidden=id==='article';
   pages.forEach(p=>{document.getElementById(p).hidden=p!==id;});
   links.forEach(a=>{if(a.dataset.page===navId)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
-  document.title={experience:'Experience \u00b7 Sumedh Gadepalli',projects:'Projects \u00b7 Sumedh Gadepalli',writing:'Writing \u00b7 Sumedh Gadepalli',contact:'Contact \u00b7 Sumedh Gadepalli','writing-tech':'Technical Writing \u00b7 Sumedh Gadepalli','writing-culture':'Culture \u00b7 Sumedh Gadepalli','writing-commonplace':'Commonplace \u00b7 Sumedh Gadepalli',article:'Placeholder Title \u00b7 Sumedh Gadepalli'}[id]||'Sumedh Gadepalli';
+  document.title={experience:'Experience \u00b7 Sumedh Gadepalli',projects:'Projects \u00b7 Sumedh Gadepalli',writing:'Writing \u00b7 Sumedh Gadepalli',contact:'Contact \u00b7 Sumedh Gadepalli','writing-tech':'Technical Writing \u00b7 Sumedh Gadepalli','writing-culture':'Culture \u00b7 Sumedh Gadepalli','writing-commonplace':'Commonplace \u00b7 Sumedh Gadepalli',article:'Placeholder Title \u00b7 Sumedh Gadepalli'}[id]||'The Sumedh Journal';
   scrollTo(0,0);
   if(id==='about') requestAnimationFrame(()=>dispatchEvent(new Event('resize')));
 }
