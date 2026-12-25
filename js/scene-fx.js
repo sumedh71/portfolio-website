@@ -88,6 +88,10 @@ export function installShading(SUN){
 // A small irregular basin at the front of the clearing, between the fire and the camera. pondR is 1 on the rim, 0 in the middle; the shader has the same formula.
 export const POND = { x: .05, z: 2.84, rx: 1.12, rz: .4, depth: .3 };
 export function pondR(x, z){ const a = (x - POND.x)/POND.rx, b = (z - POND.z)/POND.rz, t = Math.atan2(b, a); return Math.hypot(a, b)/(1 + .11*Math.sin(2*t + .8) + .07*Math.sin(3*t + 2.1) + .035*Math.sin(5*t)); }
+// The stream behind the tent, winding from one side of the view to the other. It lies at the pond's water level, so one
+// mirrored camera serves both. streamR is 0 along the middle and 1 at the water's edge.
+export const STREAM = { level: -.016, depth: .45, z: x => -17.6 + 1.5*Math.sin(x*.075 + .6) + .6*Math.sin(x*.21 + 2), half: x => 4.3 + .6*Math.sin(x*.13 + 1) };
+export const streamR = (x, z) => z > -5 || z < -31 ? 9 : Math.abs(z - STREAM.z(x))/STREAM.half(x);
 const POND_GLSL = `
   float pondR(vec2 p){ vec2 q = (p - vec2(${POND.x.toFixed(3)},${POND.z.toFixed(3)}))/vec2(${POND.rx.toFixed(3)},${POND.rz.toFixed(3)}); float d = length(q); if (d > 2.4) return d; float t = atan(q.y, q.x); return d/(1. + .11*sin(2.*t + .8) + .07*sin(3.*t + 2.1) + .035*sin(5.*t)); }`;
 // light focused by ripples onto whatever lies under the water
@@ -173,6 +177,7 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
       sh.fragmentShader = 'varying vec3 vWP;\n' + CAUSTIC_GLSL + '\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = underwater(outgoingLight, vWP);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'wetstone'; return m; }
 
   // ---------- water ----------
+  let shared = null;
   function water(groundY, rippleTex){
     const RN = 72, RR = 14, disc = f => { const pos = [], dep = [], uv = [], idx = [];
       for (let r = 0; r <= RR; r++) for (let i = 0; i <= RN; i++){ const t = i/RN*Math.PI*2, k = r/RR*1.015, e = 1/(pondR(POND.x + Math.cos(t)*POND.rx, POND.z + Math.sin(t)*POND.rz) || 1), x = POND.x + Math.cos(t)*POND.rx*k*e, z = POND.z + Math.sin(t)*POND.rz*k*e, [y, d] = f(x, z, k); pos.push(x, y, z); dep.push(d); uv.push((x + 250)/500, .5 - z/500); }
@@ -184,17 +189,30 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
     const bankG = disc((x, z) => [bank(x, z), 0]), topG = disc((x, z) => [lvl, lvl - bank(x, z)]);
     // planar reflection: the camera mirrored in the surface draws only what matters (sky, clouds, trees, tent, chairs, fire) small
     const rt = Q.reflect ? new T.WebGLRenderTarget(Q.reflect, Math.round(Q.reflect*.6), { type: T.HalfFloatType }) : null, rc = new T.PerspectiveCamera(), M = new T.Matrix4(); rc.layers.set(LAYER.reflect);
-    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, defines: rt ? { LIVE: '' } : {},
-      uniforms: { ...U, tR: { value: rt && rt.texture }, uM: { value: M }, uRip: { value: rippleTex }, uFire: { value: new T.Vector3(0, .5, .6) }, uFireK: { value: 1 } },
+    let far = null; const uni = { ...U, tR: { value: rt && rt.texture }, uM: { value: M }, uRip: { value: rippleTex }, uFire: { value: new T.Vector3(0, .5, .6) }, uFireK: { value: 1 } };
+    const mk = extra => new T.ShaderMaterial({ transparent: true, depthWrite: false, defines: { ...(rt ? { LIVE: '' } : {}), ...extra },
+      uniforms: uni,
       vertexShader: 'attribute float depth; uniform mat4 uM; varying vec3 vWP; varying float vD; varying vec4 vR; void main(){ vWP = position; vD = depth; vR = uM*vec4(position,1.); gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform sampler2D tR, uRip; uniform float uT, uFireK; uniform vec3 uFire; varying vec3 vWP; varying float vD; varying vec4 vR;
-        void main(){ if (vD <= 0.) discard; vec2 p = vWP.xz; vec2 w = texture2D(uRip, p*.55 + vec2(uT*.011, uT*.017)).xy + texture2D(uRip, p*1.35 + vec2(-uT*.02, uT*.013)).xy - 1.;
+        void main(){ if (vD <= 0.) discard; vec2 p = vWP.xz;
+          #ifdef STREAM
+          vec2 w = texture2D(uRip, p*vec2(.09, .2) + vec2(-uT*.016, uT*.002)).xy + texture2D(uRip, p*vec2(.24, .5) + vec2(-uT*.03, -uT*.004)).xy - 1.; vec2 push = vec2(.007, .03);   // long ripples drawn out by the current; far off, they shift the picture less
+          #else
+          vec2 w = texture2D(uRip, p*.55 + vec2(uT*.011, uT*.017)).xy + texture2D(uRip, p*1.35 + vec2(-uT*.02, uT*.013)).xy - 1.; vec2 push = vec2(.022, .05);
+          #endif
           vec3 N = normalize(vec3(w.x*.09, 1., w.y*.09)), V = normalize(cameraPosition - vWP); float F = .04 + .96*pow(1. - max(dot(N, V), 0.), 3.1);
           vec3 R = reflect(-V, N);
           #ifdef LIVE
-          vec3 refl = min(texture2D(tR, vR.xy/vR.w + w*vec2(.022,.05)).rgb, vec3(4.));
+          vec2 at = vR.xy/vR.w + w*push;
+          #ifdef STREAM
+          at.y -= .075;   // seen this flat, ripples turn mostly toward the viewer and mirror higher sky than still water would
+          #endif
+          vec3 refl = min(texture2D(tR, at).rgb, vec3(4.));
           #else
           vec3 refl = mix(vec3(.62,.27,.09), vec3(.2,.09,.085), smoothstep(.05,.6,R.y));   // low tier: the sky's own gradient
+          #ifdef STREAM
+          refl = mix(vec3(.05,.022,.01), vec3(.50,.20,.055), smoothstep(-.3, -.02, w.x + w.y*.6 + .08*sin(p.x*.9)));   // and a hint of the dark trees between the gold
+          #endif
           #endif
           float s = max(dot(R, ${f3(SUN)}), 0.); refl += vec3(1.,.5,.16)*pow(s, 260.)*2.2;
           vec3 H = normalize(normalize(uFire - vWP) + V); refl += vec3(1.,.42,.12)*pow(max(dot(N, H), 0.), 420.)*1.6*uFireK;
@@ -203,16 +221,27 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` });
-    const top = new T.Mesh(topG, mat); top.renderOrder = 2; let n = 0; const last = new T.Matrix4(), box = new T.Sphere(new T.Vector3(POND.x, lvl, POND.z), 1.5), fr = new T.Frustum(), pv = new T.Matrix4(), q = new T.Quaternion(), dir = new T.Vector3(), upv = new T.Vector3();
+    const mat = mk({}), top = new T.Mesh(topG, mat); top.renderOrder = 2; let n = 0; const last = new T.Matrix4(), box = new T.Sphere(new T.Vector3(POND.x, lvl, POND.z), 1.5), fr = new T.Frustum(), pv = new T.Matrix4(), q = new T.Quaternion(), dir = new T.Vector3(), upv = new T.Vector3();
     const BIAS = new T.Matrix4().set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1);
     function reflect(cam){
-      if (!rt || !Q.reflect) return; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!fr.intersectsSphere(box)) return;
+      if (!rt || !Q.reflect) return; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); if (!fr.intersectsSphere(box) && !(far && fr.intersectsBox(far))) return;
       const moved = !last.equals(cam.matrixWorld); if (!moved && (calm || n++ % Q.every)) return; if (moved && n && n++ % 2) return; if (moved) n = 1; last.copy(cam.matrixWorld);   // still view: only the fire flickers, so a few times a second is enough
       cam.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q); upv.set(0, 1, 0).applyQuaternion(q); rc.position.copy(cam.position); rc.position.y = 2*lvl - cam.position.y; dir.y *= -1; upv.y *= -1; rc.up.copy(upv);
       rc.lookAt(dir.add(rc.position)); rc.projectionMatrix.copy(cam.projectionMatrix); rc.projectionMatrixInverse.copy(cam.projectionMatrixInverse); rc.updateMatrixWorld(); M.multiplyMatrices(BIAS, rc.projectionMatrix).multiply(rc.matrixWorldInverse);
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, rc); renderer.setRenderTarget(null);
     }
+    // ---------- the stream: the same water, stretched along its course ----------
+    shared = () => { far = new T.Box3(new T.Vector3(-30, lvl - .1, -25), new T.Vector3(30, lvl + .1, -12)); return { mat: mk({ STREAM: '' }), lvl }; };
     return { bankG, top, reflect, rt, rc, level: lvl, bank, fire: mat.uniforms.uFireK };
+  }
+
+  function stream(groundY){
+    const NX = 260, X = 74, strip = (n, k, f) => { const pos = [], dep = [], uv = [], idx = [];
+      for (let i = 0; i <= NX; i++) for (let j = 0; j <= n; j++){ const x = (i/NX*2 - 1)*X, t = (j/n*2 - 1)*k, z = STREAM.z(x) + t*STREAM.half(x), [y, d] = f(x, z, Math.abs(t)); pos.push(x, y, z); dep.push(d); uv.push((x + 250)/500, .5 - z/500); }
+      for (let i = 0; i < NX; i++) for (let j = 0; j < n; j++){ const a = i*(n + 1) + j, b = a + n + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('depth', new T.Float32BufferAttribute(dep, 1)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+    const { mat, lvl } = shared(), top = new T.Mesh(strip(14, 1.08, (x, z) => [lvl, lvl - groundY(x, z)]), mat); top.renderOrder = -3; top.raycast = () => {};   // before the card trees, which stand in front of it and write no depth
+    return { top, bankG: strip(26, 2.4, (x, z, t) => [groundY(x, z) - .06*Math.min(1, Math.max(0, (t - 2)/.4)), 0]) };
   }
 
   // ---------- selective bloom ----------
@@ -231,7 +260,7 @@ export function makeWorld({ renderer, scene, Q, SUN, noise, calm }){
       blur.pass(0, 0, { t: mask.texture, d: [1/w, 0] }, a); blur.pass(0, 0, { t: a.texture, d: [0, 1/h] }, b); blur.pass(0, 0, { t: b.texture, d: [2/w, 0] }, c); blur.pass(0, 0, { t: c.texture, d: [0, 4/h] }, e); blur.pass(0, 0, { t: e.texture, d: [6/w, 0] }, c); blur.pass(0, 0, { t: c.texture, d: [0, 6/h] }, e);
       renderer.setRenderTarget(null); }, over(){ mix.draw(null); } };
   }
-  return { U, bakeContact, groundMaterial, wetStone, water, bloom };
+  return { U, bakeContact, groundMaterial, wetStone, water, stream, bloom };
 }
 // ---------- sky ----------
 // Designed in display colours and shared by everything that has to melt into it: the dome, the clouds and the haze on far trees.
@@ -323,7 +352,7 @@ export async function makeWoods({ renderer, scene, Q, SUN, trees, trunk, barkM, 
   const turf = (x, z, w, h) => { const c = Math.floor(r(330)*8), g = (.8 + r(331)*.5)*(.78 + noise2(x*.16, z*.3 + 60)*.55), q = noise2(x*.07 + 7, z*.07), v = .3, far = Math.min(1, Math.max(0, (-z - 9)/26)); list.push({ z, x, y: groundY(x, z) - .03, w: w*(r(332) < .5 ? -1 : 1), h, u: [c/COLS, 0, 1/COLS, v/ROWS], c: [g*(1.02 - far*.42 + q*.3), g*(.9 + far*.14 + q*.16), g*(.74 + far*.12)] }); };
   const reach = z => -z*.86 + 13, vista = z => ({ x: SUN.x/SUN.z*z, half: 13*Math.pow(Math.max(0, 1 - (-z - 60)/235), 1.25) });
   // grass: from where the real clumps end, right through the trees
-  for (let z = -8; z > -235;){ const step = (.55 + Math.max(0, -z - 11.5)*.021)*few, w = 3.1 + -z*.034; for (let x = -reach(z); x < reach(z); x += w*.62){ id++; const X = x + (r(340) - .5)*w*.7, Z = z - r(341)*step; if (r(344) > (-Z - 7)/17 || noise2(X*.11 + 31, Z*.11) < .3 && -z < 60) continue; if (Z < -45 && Z > -83 && X > -71 && X < 18.5) continue; turf(X, Z, w*(.85 + r(342)*.4), w*.3*(.62 + noise2(X*.21, Z*.21 + 9)*.75 + r(343)*.2)*(-z > 60 ? 1.25 : 1)); } z -= step; }
+  for (let z = -8; z > -235;){ const step = (.55 + Math.max(0, -z - 11.5)*.021)*few, w = 3.1 + -z*.034; for (let x = -reach(z); x < reach(z); x += w*.62){ id++; const X = x + (r(340) - .5)*w*.7, Z = z - r(341)*step; if (r(344) > (-Z - 7)/17 || noise2(X*.11 + 31, Z*.11) < .3 && -z < 60) continue; if (Z < -45 && Z > -83 && X > -71 && X < 18.5) continue; const sd = streamR(X, Z), near = Z > STREAM.z(X); if (sd < 1.12 || near && sd < 2.3 && r(345) < .55) continue; turf(X, Z, w*(.85 + r(342)*.4), (near && sd < 3 ? .5 : 1)*w*.3*(.62 + noise2(X*.21, Z*.21 + 9)*.75 + r(343)*.2)*(-z > 60 ? 1.25 : 1)); } z -= step; }
   // woods: groves and gaps, tall and low, thickening into a continuous forest
   for (let z = -47; z > -330;){ const step = (2.6 + (-z - 47)*.034)*few, gap = 1.75 + -z*.0145; for (let x = -reach(z); x < reach(z); x += gap*few){ id++; const X = x + (r(350) - .5)*gap*1.5, Z = z - r(351)*step, v = vista(Z), grove = noise2(X*.045 + 80, Z*.045 + 5), off = Math.abs(X - v.x) - v.half*(.7 + grove*.7);
       if (off < 0 || (Z > -84 && (X > -73 && X < 21 || grove < .5))) continue; if (grove < .36 && r(352) < .75) continue; const rise = Math.min(1, .5 + off/26)*(Z > -84 ? .66 : 1);   // lower by the open strip, taller to the sides

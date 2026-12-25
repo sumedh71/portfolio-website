@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawSportsBoard } from './sports-board.js';
-import { pickTier, installShading, makeWorld, governor, skyMaterial, makeClouds, makeWoods, LAYER, POND, pondR } from './scene-fx.js';
+import { pickTier, installShading, makeWorld, governor, skyMaterial, makeClouds, makeWoods, LAYER, POND, pondR, STREAM, streamR } from './scene-fx.js';
 {
 const stage = document.getElementById('stage'), tip = document.getElementById('tip'), cap = document.getElementById('cap'), load = document.getElementById('load');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,7 +20,9 @@ const INFO = {
   alfredo: ['Alfredo, Freddie Gibbs & The Alchemist', 'One of the favourite records, leaning by the turntable.'],
   bbb: ['beerbongs & bentleys, Post Malone', 'One of the favourite records, leaning by the turntable.'],
   boniver: ['Bon Iver, Bon Iver', 'One of the favourite records, propped against the record crate.'],
-  zachbryan: ['Zach Bryan, Zach Bryan', 'One of the favourite records, propped against the record crate.'],
+  quietheavydreams: ['Quiet, Heavy Dreams, Zach Bryan', 'One of the favourite records, propped against the record crate.'],
+  mechanicalbull: ['Mechanical Bull, Kings of Leon', 'One of the favourite records, propped against the record crate.'],
+  haveaniceday: ['Have a Nice Day, Treaty Oak Revival', 'One of the favourite records, propped against the record crate.'],
   fire: ['The campfire', 'The middle of camp, with a stack of split wood and four chairs pulled in close.'],
   chair: ['Camp chairs', 'Four folding chairs lined up behind the fire, facing the sunset.'],
   monitor: ['Small monitor', 'Sits behind the poster cards for movie nights.'],
@@ -83,7 +85,7 @@ const timeout = ms => new Promise(r => setTimeout(() => r(null), ms));
 const PH = await Promise.race([Promise.all(['ground', 'wood', 'fabric', 'rock', 'bark'].map(pbr)).then(([ground, wood, fabric, rock, bark]) => ({ ground, wood, fabric, rock, bark })), timeout(20000)]).catch(() => null);
 const ENV = await Promise.race([new HDRLoader().loadAsync(ASSET + 'evening_field_1k.hdr'), timeout(20000)]).catch(() => null);
 // real artwork: album covers, theatrical posters, book covers (assets/scene/covers, sources in CREDITS.md)
-const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_zachbryan', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden', 'watch_barrylyndon', 'watch_mulholland', 'watch_millers', 'watch_fargo'];
+const COVER_KEYS = ['album_alfredo', 'album_bbb', 'album_boniver', 'album_quietheavydreams', 'album_mechanicalbull', 'album_haveaniceday', 'poster_nocountry', 'poster_twbb', 'poster_django', 'book_ddia', 'book_agents', 'book_meridian', 'book_bell', 'book_eden', 'watch_barrylyndon', 'watch_mulholland', 'watch_millers', 'watch_fargo'];
 const COV = await Promise.race([Promise.all(COVER_KEYS.map(k => new T.TextureLoader().loadAsync(`${ASSET}covers/${k}.webp`).then(t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return [k, t]; }).catch(() => [k, null]))).then(Object.fromEntries), timeout(20000)]).catch(() => null);
 // the antique shelf's real images, the sports screen's data and the panel texts; anything that fails to load is left out
 const getTex = (path, srgb = true) => new T.TextureLoader().loadAsync(ASSET + path).then(t => { if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = ANISO; return t; }).catch(() => null);
@@ -200,11 +202,14 @@ function paint(g, fn){ const p = g.attributes.position, c = new Float32Array(p.c
 // ---------- ground ----------
 for (let i = 0; i < 93500; i++) rnd();   // the random sequence the camp was laid out with starts here; everything below keeps its place
 const soil = detailSet(256, (u, v) => fbm(u*8, v*8, 8, 4, 23)*.75 + (hash((u*64)|0, (v*64)|0, 24) > .9 ? .25 : 0), .7, 1, 4);
+const step01 = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a)/(b - a))); return v*v*(3 - 2*v); };
 function groundY(x, z){ let y = (fbm(x*.08 + 50, z*.08 + 50, 1e6, 3, 25) - .5) * .12 * Math.min(1, Math.max(0, (Math.hypot(x, z - .6) - 2.5) / 3)) * Math.min(1, Math.max(0, (Math.hypot(x + 3.45, z - .95) - 3.4) / 2.5));
-  if (z < -14) y += (Math.sin(x*.07)*.35 + Math.cos(z*.05 + x*.03)*.4) * Math.min(1, (-z-14)/10); return y; }
+  if (z < -14) y += (Math.sin(x*.07)*.35 + Math.cos(z*.05 + x*.03)*.4) * Math.min(1, (-z-14)/10);
+  const d = streamR(x, z); if (d < 1.9){ y += (STREAM.level + .03 - y)*(1 - step01(1.15, 1.9, d)); y -= STREAM.depth*(1 - step01(.35, 1.12, d)); }   // the stream lies level, in its own bed
+  return y; }
 const gg = new T.PlaneGeometry(500, 500, 220, 220); gg.rotateX(-Math.PI/2);
 const gp = gg.attributes.position;
-for (let i = 0; i < gp.count; i++) gp.setY(i, groundY(gp.getX(i), gp.getZ(i)));
+for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); gp.setY(i, groundY(x, z) - .3*(1 - step01(1.3, 2.1, streamR(x, z)))); }   // these triangles are too big for a stream bank: they duck under a finer strip
 gg.computeVertexNormals();
 const ruffle = (() => { const N = 256, c = canvas(N, N), g = c.getContext('2d'), im = g.createImageData(N, N);   // four independent tileable noises, one per channel
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){ const i = (y*N + x)*4; for (let k = 0; k < 4; k++) im.data[i + k] = Math.max(0, Math.min(255, ((fbm(x/N*6, y/N*6, 6, 5, 200 + k*40) - .5)*1.5 + .5)*255)); }
@@ -221,7 +226,10 @@ function meshY(x, z){ const c = 500/220, u = (x + 250)/c, v = (z + 250)/c, i = M
 // the pond: a basin let into the ground mesh, and its surface
 const ripple = detailSet(128, (u, v) => fbm(u*5, v*5, 5, 3, 44), .9, 1, 5);
 const pond = W.water(meshY, ripple.normal), basin = mesh(pond.bankG, groundMat(true)); { const b = basin; b.castShadow = false; b.userData.keep = true; scene.add(pond.top); pond.top.userData.keep = true; }
-const wet = (x, z, k = 1.08) => pondR(x, z) < k;   // nothing scattered lands in the water
+// the stream between the trees: a finer strip of ground for its bed and banks, and water that shares the pond's level and reflection
+const stream = W.stream(groundY), streamBed = mesh(stream.bankG, basin.material); streamBed.castShadow = false; streamBed.userData.keep = stream.top.userData.keep = true; scene.add(stream.top);
+const wet = (x, z, k = 1.08) => pondR(x, z) < k || streamR(x, z) < 1.1 || Math.hypot(x - 4.6, z - 2.15) < 1.05 || Math.hypot(x - 3.8, z - 2.5) < .75;   // (and none hides the row of records)
+//   // nothing scattered lands in the water
 
 function rgbPaint(g, fn){ const p = g.attributes.position, c = new Float32Array(p.count*3); for (let i = 0; i < p.count; i++){ const k = fn(p.getX(i), p.getY(i), p.getZ(i)); c[i*3] = k[0]; c[i*3+1] = k[1]; c[i*3+2] = k[2]; } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; }
 // grass: three kinds of instanced clumps (short turf, taller seed-head grass, dry straw), each blade folded down its middle
@@ -263,7 +271,8 @@ const CLEAR = [[2.85, .1, .85], [3.55, 1.45, .6], [3.95, .55, .75], [1.7, -1.6, 
   const im = new T.InstancedMesh(cg, grassM, N); let n = 0;
   for (let i = 0; i < N*1.6 && n < N; i++){ const x = (rnd()-.5)*34, z = -13 + rnd()*19; if (Math.hypot(x, z - 1.0) < 3.0 || CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
     const dens = fbm(x*.3 + 9, z*.3 + 9, 1e6, 2, 33); if (dens < .36 + (1 - dz)*.1) continue;
-    dm.position.set(x, groundY(x, z), z); dm.rotation.set((rnd()-.5)*.15, rnd()*6.28, (rnd()-.5)*.15); const s = .6 + rnd()*.9; dm.scale.set(s, s*(.75 + dens*.7), s); if (wet(x, z, 1.12)) dm.scale.setScalar(0); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix);
+    dm.position.set(x, groundY(x, z), z); dm.rotation.set((rnd()-.5)*.15, rnd()*6.28, (rnd()-.5)*.15); const s = .6 + rnd()*.9; dm.scale.set(s, s*(.75 + dens*.7), s); dm.scale.y *= 1 - .62*step01(5, 11, -z); if (wet(x, z, 1.12)) dm.scale.setScalar(0);   // shorter toward the stream, so it shows over them
+    dm.updateMatrix(); im.setMatrixAt(n, dm.matrix);
     const k = .78 + rnd()*.45, w = fbm(x*.15 + 3, z*.15, 1e6, 2, 34); tint.setRGB(k*(1 + w*.3), k*(1 + w*.12), k*(.9 + rnd()*.15)); im.setColorAt(n, tint); n++; }
   im.count = n; im.receiveShadow = true; scene.add(im); });
 
@@ -367,6 +376,7 @@ seed = 7; for (let i = 0; i < 4000; i++) rnd(); // keep the forest layout stable
 for (let i = 0; i < 60; i++){ const x = (rnd()-.5)*90, z = -11 - rnd()*26; const inSun = x > -6 && x < 12; trees.push([x, z, inSun ? .55 + rnd()*.25 : .9 + rnd()*1.1]); }
 for (let i = 0; i < 26; i++){ const x = (rnd()-.5)*120, z = -36 - rnd()*8; trees.push([x, z, .9 + rnd()*.9]); }   // a ragged treeline before the fields
 [[-9.5,-3,1.1],[-10.5,.5,1.3],[10,-3,1.2],[11,1,1],[-12.5,-6,1.25],[13,-5.5,1.15]].forEach(a => trees.push(a));
+trees.forEach((t, i) => { if (streamR(t[0], t[1]) < 1.3){ const x = t[0]; t[1] = STREAM.z(x) - STREAM.half(x)*(1.35 + hash(i, 5, 59)*.25); } });   // none stands in the stream: those move to its far bank
 const TK = [[0, 0], [1, 0], [2, 1], [3, 0], [4, 1]], temps = TK.map(([sd, k]) => conifer(sd, k)).concat([broadleaf(0), broadleaf(1)]);
 const kindOf = (x, z, i) => (i < 86 && Math.abs(x) > 8 && hash(i, 3, 57) < .28) ? 5 + (i % 2) : i % 5;
 const trunkI = new T.InstancedMesh(trunkG, barkM, trees.length); trunkI.receiveShadow = true;   // no tree casts: a low sun behind this many would put the whole camp in shade; the soft pools below ground them instead scene.add(trunkI);
@@ -387,7 +397,12 @@ const wetM = [0x54493c, 0x473d32].map(c => W.wetStone(PM(c, 'stone', { r: .85, r
     for (let j = 0; j < p.count; j++){ const x = p.getX(j), y = p.getY(j), z = p.getZ(j), d = .76 + fbm(x*1.3 + i*7, y*1.3 + z, 1e6, 3, 120 + i)*.52; p.setXYZ(j, x*d, y*d*.6, z*d); } smooth(g);
     const u = Math.cos(a), v = Math.sin(a), e = pondR(POND.x + u*POND.rx, POND.z + v*POND.rz), x = POND.x + u*POND.rx/e*k, z = POND.z + v*POND.rz/e*k; g.scale(sz*(.9 + rnd()*.5), sz, sz*(.8 + rnd()*.4)); const o = mesh(g, wetM[i % 2], x, pond.bank(x, z) + sz*.16, z); o.rotation.y = rnd()*6.28; }
   const bl = new T.InstancedMesh(clump(7, .28, .52, .012, .2, 1), grassM, 13); for (let i = 0; i < 13; i++){ const a = (i < 8 ? 2.25 + i*.11 : .02 + (i - 8)*.11) + rnd()*.1, u = Math.cos(a), v = Math.sin(a), e = pondR(POND.x + u*POND.rx, POND.z + v*POND.rz), k = 1.02 + rnd()*.2, x = POND.x + u*POND.rx/e*k, z = POND.z + v*POND.rz/e*k; dm.position.set(x, pond.bank(x, z), z); dm.rotation.set(0, rnd()*6.28, 0); dm.scale.setScalar(.6 + rnd()*.6); dm.updateMatrix(); bl.setMatrixAt(i, dm.matrix); tint.setRGB(.8, .95, .7); bl.setColorAt(i, tint); }
-  bl.receiveShadow = true; reeds.add(bl); seed = keep; }
+  bl.receiveShadow = true; reeds.add(bl);
+  // the stream's banks: stones half in the water and tufts of taller reeds, mostly on the far side
+  for (let i = 0; i < 34; i++){ const x = -27 + i*1.7 + (rnd() - .5)*1.6, far = rnd() < .6, sz = .13 + rnd()*rnd()*.3, z = STREAM.z(x) + (far ? -1 : 1)*STREAM.half(x)*(.9 + rnd()*.16), g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position;
+    for (let j = 0; j < p.count; j++){ const a = p.getX(j), y = p.getY(j), b = p.getZ(j), d = .76 + fbm(a*1.3 + i*5, y*1.3 + b, 1e6, 3, 160 + i)*.52; p.setXYZ(j, a*d, y*d*.6, b*d); } smooth(g); g.scale(sz*(1 + rnd()*.7), sz, sz); mesh(g, wetM[i % 2], x, groundY(x, z) + sz*.2, z).rotation.y = rnd()*6.28; }
+  const sr = new T.InstancedMesh(clump(9, .4, .8, .02, .25, 3), grassM, 130); for (let i = 0; i < 130; i++){ const tuft = Math.floor(rnd()*30), x = -30 + tuft*2 + hash(tuft, 1, 62)*1.4 + (rnd() - .5)*1.3, far = hash(tuft, 2, 62) < 1.45, z = STREAM.z(x) + (far ? -1 : 1)*STREAM.half(x)*(1 + rnd()*.22); dm.position.set(x, groundY(x, z) - .02, z); dm.rotation.set(0, rnd()*6.28, 0); dm.scale.setScalar(.7 + rnd()*.7); dm.updateMatrix(); sr.setMatrixAt(i, dm.matrix); const k = .7 + rnd()*.4; tint.setRGB(k*1.05, k*1.1, k*.75); sr.setColorAt(i, tint); }
+  sr.receiveShadow = true; scene.add(sr); seed = keep; }
 
 // ---------- tent (behind the power station) ----------
 const tent = group('tent', -1.5, 0, -3.7);
@@ -524,16 +539,20 @@ mesh(rboxG(.5, .012, .38, .004), new T.MeshStandardMaterial({ color: 0xffffff, t
 function sleeve(id, x, y, z, rotY, rotX){ const g = group(id, x, y, z); const edge = PM(0x2a2a2a, 'paper', { r: .8 }); const m = [edge, edge, edge, edge, art('album_' + id, .55), PM(0x1d1d1d, 'paper')]; box(.314, .314, .006, m, 0, .157, 0, g); g.rotation.set(rotX, rotY, 0); return g; }
 sleeve('alfredo', -3.28, 1.03, -1.14, -.08, -.16);
 sleeve('bbb', -3.0, 1.03, -1.14, .06, -.2);
-// a wooden record crate on the ground beside the shelf, with two more records propped against it
+// two wooden record crates on the ground beside the shelf, with four more records propped against them
 const CX = 1.16, CZ = .94;   // shelf-local; after the shelf is moved beside the chairs this is just right of the cooler
-{ const crate = new T.Group(); crate.position.set(SH.x + CX, 0, SH.z + CZ); scene.add(crate);
+// the ground's height under a shelf-local spot, once the shelf stands where it ends up (see relocate below)
+const floorAt = (x, z) => { const c = Math.cos(-.38), s = Math.sin(-.38); return Math.max(...[-.16, 0, .16, .3].map(d => meshY(2.85 + (x + d)*c + z*s, .1 - (x + d)*s + z*c))); };
+for (const dx of [0, .96]){ const crate = new T.Group(); crate.position.set(SH.x + CX + dx, floorAt(CX + dx, CZ + .17) - .004, SH.z + CZ); scene.add(crate);
   const slat = PM(0x8a5a30, 'wood', { r: .8, rp: [1, .5] });
   [[0, .14, .17, .36, .28, .016], [0, .14, -.17, .36, .28, .016], [-.172, .14, 0, .016, .28, .34], [.172, .14, 0, .016, .28, .34], [0, .008, 0, .36, .016, .34]].forEach(([x, y, z, w, h, d]) => box(w, h, d, slat, x, y, z, crate));
   for (let i = 0; i < 14; i++) box(.006, .3, .3, M(i % 3 ? 0x141414 : 0x2a1d14, .7), -.14 + i*.02, .17, -.005, crate);   // records filed inside
   }
 // each leans back until it rests on the crate's top front edge (crate front at z +.678, rim at .288 m)
-sleeve('boniver', SH.x + CX - .11, 0, SH.z + CZ + .27, .08, -.3);
-sleeve('zachbryan', SH.x + CX + .16, 0, SH.z + CZ + .29, -.12, -.29);
+// and has its disc slid halfway out, so the grooves and half the label show
+const disc = (color, ink) => { const face = new T.MeshStandardMaterial({ roughness: .3, metalness: .15, map: tex(512, 512, (g, w, h) => { g.drawImage(vinylTex.image, 0, 0); g.fillStyle = color; g.beginPath(); g.arc(256, 256, 78, 0, 7); g.fill(); g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.arc(256, 256, 68, 0, 7); g.stroke(); g.fillStyle = ink; for (let i = 0; i < 4; i++) g.fillRect(274, 226 + i*17, 40 - (i % 2)*13, 4); g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(256, 256, 6, 0, 7); g.fill(); }) }); return [M(0x0d0d0d, .3), face, face]; };
+[['boniver', -.24, .27, .05, '#6f8a78', '#16211b'], ['quietheavydreams', .24, .28, -.03, '#e6dfcf', '#1d1a16'], ['mechanicalbull', .72, .27, .04, '#b8321f', '#f4d9a0'], ['haveaniceday', 1.2, .28, -.04, '#1f7a4c', '#f3e6cc']].forEach(([id, x, z, ry, color, ink]) => {
+  const g = sleeve(id, SH.x + CX + x, floorAt(CX + x, CZ + z) + .002, SH.z + CZ + z, ry, -.3); mesh(new T.CylinderGeometry(.15, .15, .003, 72), disc(color, ink), .15, .157, 0, g).rotation.set(Math.PI/2, 0, 0); });
 
 const S2 = scene.children.length;
 // ---------- antique shelf, right beside the bookshelf ----------
@@ -924,7 +943,7 @@ function hide(){ tip.style.opacity = 0; stage.classList.remove('hot'); }
 // Titles and texts live in assets/scene/descriptions.json. The page's own camera position (camX, goal) is never touched,
 // so closing the panel returns to exactly the same view.
 const panelEl = document.getElementById('panel'), pTitle = document.getElementById('panel-title'), pText = document.getElementById('panel-text'), pBack = document.getElementById('panel-back');
-const PANEL_IDS = ['monitor', 'nocountry', 'twbb', 'django', 'fmj', 'starwars', 'superman', 'ms5', 'asm129', 'shelf', 'antiques', 'player', 'alfredo', 'bbb', 'boniver', 'zachbryan'];
+const PANEL_IDS = ['monitor', 'nocountry', 'twbb', 'django', 'fmj', 'starwars', 'superman', 'ms5', 'asm129', 'shelf', 'antiques', 'player', 'alfredo', 'bbb', 'boniver', 'quietheavydreams', 'mechanicalbull', 'haveaniceday'];
 const BOOKS = ['ddia', 'agents', 'meridian', 'bell', 'eden'], INSIDE = ['ddaymap', 'bond', 'note5', 'osborn', 'royaloak', 'tank', 'pocketwatch', 'byte', 'punchcard', 'i4004'], ONTOP = ['fmj', 'starwars', 'superman', 'ms5', 'asm129'];
 const panelFor = id => BOOKS.includes(id) ? 'shelf' : INSIDE.includes(id) ? 'antiques' : PANEL_IDS.includes(id) || id === 'board' ? id : null;
 const focus = { id: null, target: null, k: 0, pos: new T.Vector3(), quat: new T.Quaternion(), fromPos: new T.Vector3(), fromQuat: new T.Quaternion(), move: 1 };
@@ -1020,7 +1039,7 @@ if (bloom){
   lit(scr, 0x3a3a3a, screenTex); if (boardTex) lit(boardScr, 0x303030, boardTex); lit(lcdScr, 0x909090, lcd); lit(lamp, 0xffb45a);
   glow.material.userData.k = .45;   // the painted halo steps back where real bloom takes over
 }
-W.bakeContact([...hidden, ground, basin, sky, pond.top, sparks, glow, ...flames, ...smoke, woods, ...scene.children.filter(o => o.isInstancedMesh && o !== peb), ...scene.children.filter(o => cropMs.includes(o.material))]);
+W.bakeContact([...hidden, ground, basin, sky, pond.top, stream.top, streamBed, sparks, glow, ...flames, ...smoke, woods, ...scene.children.filter(o => o.isInstancedMesh && o !== peb), ...scene.children.filter(o => cropMs.includes(o.material))]);
 // build every shader up front without freezing the page (the drivers compile in parallel; the still stays up meanwhile)
 cam.position.set(0, 1.55, 6.6); cam.lookAt(0, 1.05, 0); resize();
 if (pond.rt){ renderer.setRenderTarget(pond.rt); await renderer.compileAsync(scene, pond.rc); renderer.setRenderTarget(null); }
